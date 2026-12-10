@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Nested Isometric Warehouse Cube (Transparent / No Background) -->
+  <!-- Outer Cube: Top (Lime #C2EF4E) -->
+  <polygon points="256,56 436,156 256,256 76,156" fill="#C2EF4E"/>
+  <!-- Outer Cube: Left (Indigo Violet #6A5FC1) -->
+  <polygon points="76,166 248,262 248,456 76,356" fill="#6A5FC1"/>
+  <!-- Outer Cube: Right (Deep Navy #0B1020) -->
+  <polygon points="436,166 264,262 264,456 436,356" fill="#0B1020"/>
+  <!-- Inner Nested Cube Accent (Crisp White Cutout Lines + Inner Core) -->
+  <polygon points="256,126 346,176 256,226 166,176" fill="#FFFFFF" fill-opacity="0.35"/>
+  <polygon points="166,184 248,230 248,326 166,280" fill="#C2EF4E"/>
+  <polygon points="346,184 264,230 264,326 346,280" fill="#6A5FC1"/>
+</svg>

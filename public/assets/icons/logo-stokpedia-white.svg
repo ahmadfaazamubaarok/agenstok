@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- White Background -->
+  <rect width="512" height="512" rx="96" fill="#FFFFFF"/>
+  <!-- Nested Isometric Warehouse Cube -->
+  <!-- Outer Cube: Top (Lime #C2EF4E) -->
+  <polygon points="256,66 426,160 256,254 86,160" fill="#C2EF4E"/>
+  <!-- Outer Cube: Left (Indigo Violet #6A5FC1) -->
+  <polygon points="86,170 248,260 248,446 86,352" fill="#6A5FC1"/>
+  <!-- Outer Cube: Right (Deep Navy #0B1020) -->
+  <polygon points="426,170 264,260 264,446 426,352" fill="#0B1020"/>
+  <!-- Inner Nested Cube Accent -->
+  <polygon points="256,132 340,179 256,226 172,179" fill="#FFFFFF" fill-opacity="0.35"/>
+  <polygon points="172,187 248,229 248,320 172,278" fill="#C2EF4E"/>
+  <polygon points="340,187 264,229 264,320 340,278" fill="#6A5FC1"/>
+</svg>

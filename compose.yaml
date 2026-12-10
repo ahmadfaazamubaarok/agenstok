@@ -1,0 +1,42 @@
+name: stoq
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stoq-app
+    restart: unless-stopped
+    ports:
+      - "5000:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      CI_ENVIRONMENT: development
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    container_name: stoq-db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: stoq
+      MYSQL_USER: stoq
+      MYSQL_PASSWORD: stoq_dev_password
+      MYSQL_ROOT_PASSWORD: stoq_root_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - stoq_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pstoq_root_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  stoq_mysql_data:
