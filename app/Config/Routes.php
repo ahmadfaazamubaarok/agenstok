@@ -106,5 +106,11 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('transactions/(:segment)/reverse', 'TransactionController::reverse/$1', ['filter' => 'role:owner']);
 
         $routes->get('api/warehouse-products', 'TransactionController::warehouseProducts', ['filter' => 'permission:stock.in,stock.out,stock.adjust,stock.view']);
+        $routes->get('api/ai/sessions', 'AiAgentController::sessions');
+        $routes->post('api/ai/sessions', 'AiAgentController::createSession');
+        $routes->get('api/ai/sessions/(:segment)', 'AiAgentController::showSession/$1');
+        $routes->delete('api/ai/sessions/(:segment)', 'AiAgentController::deleteSession/$1');
+        $routes->post('api/ai/chat', 'AiAgentController::chat');
+        $routes->post('api/ai/confirm', 'AiAgentController::confirm');
     });
 });

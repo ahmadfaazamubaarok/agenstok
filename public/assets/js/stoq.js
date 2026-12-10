@@ -663,7 +663,7 @@
             installBtn.classList.remove('is-ready');
             installBtn.classList.add('is-installed');
             installBtn.setAttribute('disabled', 'disabled');
-            installBtn.setAttribute('aria-label', 'Stokpedia sudah terpasang di perangkat ini');
+            installBtn.setAttribute('aria-label', 'Agenstok sudah terpasang di perangkat ini');
             if (label) label.textContent = 'Aplikasi terpasang';
         }
 
@@ -678,14 +678,14 @@
             deferredPrompt = e;
             installBtn.removeAttribute('disabled');
             installBtn.classList.add('is-ready');
-            installBtn.setAttribute('aria-label', 'Pasang Stokpedia sekarang');
+            installBtn.setAttribute('aria-label', 'Pasang Agenstok sekarang');
             if (label) label.textContent = 'Pasang Aplikasi';
         });
 
         window.addEventListener('appinstalled', function () {
             deferredPrompt = null;
             markInstalled();
-            notify('Stokpedia berhasil dipasang di perangkat ini.', 'success');
+            notify('Agenstok berhasil dipasang di perangkat ini.', 'success');
         });
 
         installBtn.addEventListener('click', function () {
@@ -697,7 +697,7 @@
                 notify(
                     isIos
                         ? 'Di iPhone/iPad: buka tombol Bagikan, lalu pilih "Tambahkan ke Layar Utama".'
-                        : 'Browser ini belum menawarkan instalasi otomatis. Buka menu browser lalu pilih "Install aplikasi" / "Pasang Stokpedia".',
+                        : 'Browser ini belum menawarkan instalasi otomatis. Buka menu browser lalu pilih "Install aplikasi" / "Pasang Agenstok".',
                     'warning'
                 );
                 return;
@@ -711,13 +711,458 @@
             prompt.prompt();
             prompt.userChoice.then(function (choice) {
                 if (choice && choice.outcome === 'accepted') {
-                    notify('Stokpedia berhasil dipasang di perangkat ini.', 'success');
+                    notify('Agenstok berhasil dipasang di perangkat ini.', 'success');
                 } else {
                     notify('Instalasi dibatalkan. Tombol ini bisa dicoba lagi nanti.', 'warning');
                 }
             }).catch(function () {
                 notify('Instalasi tidak dapat dilanjutkan. Coba lagi dari menu browser.', 'warning');
             });
+        });
+    })();
+
+    (function initAiAssistant() {
+        var openBtn = document.getElementById('stoqAiOpenBtn');
+        var backdrop = document.getElementById('stoqAiDrawerBackdrop');
+        var closeBtn = document.getElementById('stoqAiDrawerClose');
+        var form = document.getElementById('stoqAiForm');
+        var input = document.getElementById('stoqAiInput');
+        var sendBtn = document.getElementById('stoqAiSendBtn');
+        var messagesEl = document.getElementById('stoqAiMessages');
+        var csrfInput = document.getElementById('stoqAiCsrfInput');
+        var newSessionBtn = document.getElementById('stoqAiNewSessionBtn');
+        var historyToggleBtn = document.getElementById('stoqAiHistoryToggleBtn');
+        var historyPanel = document.getElementById('stoqAiHistoryPanel');
+        var bodyEl = document.querySelector('.stoq-ai-body');
+
+        if (!openBtn || !backdrop || !form || !input || !messagesEl) return;
+
+        var tenantKey = (bodyEl && bodyEl.getAttribute('data-ai-tenant')) || 'default';
+        var storageKey = 'stoq_ai_session_' + tenantKey;
+        var currentSessionUuid = localStorage.getItem(storageKey) || '';
+        var initialized = false;
+        var busy = false;
+
+        function setCurrentSession(uuid) {
+            currentSessionUuid = uuid || '';
+            if (currentSessionUuid) {
+                localStorage.setItem(storageKey, currentSessionUuid);
+            } else {
+                localStorage.removeItem(storageKey);
+            }
+        }
+
+        function renderWelcomeMessage() {
+            messagesEl.innerHTML = '';
+            appendMsg('Halo! Saya Asisten AI Agenstok. Tanyakan apa saja tentang stok barang, stok menipis, kartu stok, atau buat draft transaksi.', 'bot');
+        }
+
+        async function loadSessionsList() {
+            if (!historyPanel) return;
+            try {
+                var res = await fetch('/api/ai/sessions', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+
+                var list = Array.isArray(data.sessions) ? data.sessions : [];
+                historyPanel.innerHTML = '';
+
+                if (list.length === 0) {
+                    var empty = document.createElement('div');
+                    empty.className = 'stoq-ai-history-empty';
+                    empty.textContent = 'Belum ada riwayat percakapan.';
+                    historyPanel.appendChild(empty);
+                    return;
+                }
+
+                list.forEach(function (sess) {
+                    var row = document.createElement('div');
+                    row.className = 'stoq-ai-history-item' + (sess.uuid === currentSessionUuid ? ' is-active' : '');
+
+                    var selectBtn = document.createElement('button');
+                    selectBtn.type = 'button';
+                    selectBtn.className = 'stoq-ai-history-select';
+                    selectBtn.textContent = sess.title || 'Percakapan';
+                    selectBtn.title = sess.title || '';
+                    selectBtn.addEventListener('click', function () {
+                        loadSession(sess.uuid);
+                        if (historyPanel && historyToggleBtn) {
+                            historyPanel.hidden = true;
+                            historyToggleBtn.setAttribute('aria-expanded', 'false');
+                        }
+                    });
+
+                    var delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'stoq-ai-history-del';
+                    delBtn.setAttribute('aria-label', 'Hapus sesi');
+                    delBtn.innerHTML = '&times;';
+                    delBtn.addEventListener('click', function () {
+                        deleteSession(sess.uuid);
+                    });
+
+                    row.appendChild(selectBtn);
+                    row.appendChild(delBtn);
+                    historyPanel.appendChild(row);
+                });
+            } catch (e) {
+                // Abaikan error load daftar riwayat
+            }
+        }
+
+        async function loadSession(uuid) {
+            if (!uuid) {
+                setCurrentSession('');
+                renderWelcomeMessage();
+                return;
+            }
+            try {
+                var res = await fetch('/api/ai/sessions/' + encodeURIComponent(uuid), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+
+                if (!res.ok || !data.ok) {
+                    setCurrentSession('');
+                    renderWelcomeMessage();
+                    return;
+                }
+
+                setCurrentSession(uuid);
+                messagesEl.innerHTML = '';
+                var msgs = Array.isArray(data.messages) ? data.messages : [];
+                if (msgs.length === 0) {
+                    renderWelcomeMessage();
+                } else {
+                    msgs.forEach(function (m) {
+                        appendMsg(m.content || '', m.role === 'user' ? 'user' : 'bot');
+                    });
+                }
+                loadSessionsList();
+            } catch (e) {
+                renderWelcomeMessage();
+            }
+        }
+
+        async function createNewSession() {
+            if (busy) return;
+            try {
+                var headers = { 'X-Requested-With': 'XMLHttpRequest' };
+                if (csrfInput && csrfInput.value) headers['X-CSRF-TOKEN'] = csrfInput.value;
+
+                var res = await fetch('/api/ai/sessions', { method: 'POST', headers: headers });
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+
+                if (res.ok && data.ok && data.session && data.session.uuid) {
+                    setCurrentSession(data.session.uuid);
+                    renderWelcomeMessage();
+                    loadSessionsList();
+                    input.focus();
+                }
+            } catch (e) {
+                notify('Gagal membuat sesi baru.', 'error');
+            }
+        }
+
+        async function deleteSession(uuid) {
+            if (busy || !uuid) return;
+            try {
+                var headers = { 'X-Requested-With': 'XMLHttpRequest' };
+                if (csrfInput && csrfInput.value) headers['X-CSRF-TOKEN'] = csrfInput.value;
+
+                var res = await fetch('/api/ai/sessions/' + encodeURIComponent(uuid), {
+                    method: 'DELETE',
+                    headers: headers
+                });
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+
+                if (res.ok && data.ok) {
+                    if (uuid === currentSessionUuid) {
+                        setCurrentSession('');
+                        renderWelcomeMessage();
+                    }
+                    loadSessionsList();
+                }
+            } catch (e) {
+                notify('Gagal menghapus sesi.', 'error');
+            }
+        }
+
+        function openDrawer() {
+            backdrop.classList.add('is-open');
+            backdrop.setAttribute('aria-hidden', 'false');
+            if (!initialized) {
+                initialized = true;
+                if (currentSessionUuid) {
+                    loadSession(currentSessionUuid);
+                } else {
+                    loadSessionsList();
+                }
+            }
+            setTimeout(function () { input.focus(); }, 120);
+        }
+
+        function closeDrawer() {
+            backdrop.classList.remove('is-open');
+            backdrop.setAttribute('aria-hidden', 'true');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatInlineMd(escaped) {
+            return escaped
+                .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+                .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+                .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+        }
+
+        function renderMarkdownSafe(raw) {
+            var lines = String(raw || '').replace(/\r\n/g, '\n').split('\n');
+            var html = [];
+            var listType = null;
+
+            function closeList() {
+                if (listType) {
+                    html.push('</' + listType + '>');
+                    listType = null;
+                }
+            }
+
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i];
+                var trimmed = line.trim();
+
+                if (trimmed === '') {
+                    closeList();
+                    continue;
+                }
+
+                var olMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+                var ulMatch = trimmed.match(/^[-*]\s+(.*)$/);
+                var hMatch = trimmed.match(/^#{1,3}\s+(.*)$/);
+
+                if (olMatch) {
+                    if (listType !== 'ol') {
+                        closeList();
+                        listType = 'ol';
+                        html.push('<ol>');
+                    }
+                    html.push('<li>' + formatInlineMd(escapeHtml(olMatch[2])) + '</li>');
+                } else if (ulMatch) {
+                    if (listType !== 'ul') {
+                        closeList();
+                        listType = 'ul';
+                        html.push('<ul>');
+                    }
+                    html.push('<li>' + formatInlineMd(escapeHtml(ulMatch[1])) + '</li>');
+                } else if (hMatch) {
+                    closeList();
+                    html.push('<div class="stoq-ai-h">' + formatInlineMd(escapeHtml(hMatch[1])) + '</div>');
+                } else {
+                    closeList();
+                    html.push('<p>' + formatInlineMd(escapeHtml(trimmed)) + '</p>');
+                }
+            }
+            closeList();
+
+            return html.join('');
+        }
+
+        function appendActionCard(action) {
+            var card = document.createElement('div');
+            card.className = 'stoq-ai-action-card';
+
+            var titleEl = document.createElement('div');
+            titleEl.className = 'stoq-ai-action-title';
+            titleEl.textContent = action.title || 'Konfirmasi Aksi';
+            card.appendChild(titleEl);
+
+            if (Array.isArray(action.summary_lines) && action.summary_lines.length > 0) {
+                var listEl = document.createElement('div');
+                listEl.className = 'stoq-ai-action-lines';
+                action.summary_lines.forEach(function (line) {
+                    var p = document.createElement('div');
+                    p.textContent = line;
+                    listEl.appendChild(p);
+                });
+                card.appendChild(listEl);
+            }
+
+            var btns = document.createElement('div');
+            btns.className = 'stoq-ai-action-btns';
+
+            var confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'btn btn-primary btn-sm';
+            confirmBtn.textContent = 'Konfirmasi & Simpan';
+
+            var cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-outline btn-sm';
+            cancelBtn.textContent = 'Batal';
+
+            async function sendDecision(decision) {
+                confirmBtn.disabled = true;
+                cancelBtn.disabled = true;
+                try {
+                    var headers = {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    };
+                    if (csrfInput && csrfInput.value) {
+                        headers['X-CSRF-TOKEN'] = csrfInput.value;
+                    }
+
+                    var res = await fetch('/api/ai/confirm', {
+                        method: 'POST',
+                        headers: headers,
+                        body: JSON.stringify({
+                            token: action.token,
+                            decision: decision,
+                            session_uuid: currentSessionUuid
+                        })
+                    });
+
+                    var data = await res.json().catch(function () { return {}; });
+                    if (data.csrf_hash && csrfInput) {
+                        csrfInput.value = data.csrf_hash;
+                    }
+
+                    btns.innerHTML = '';
+                    var statusEl = document.createElement('div');
+                    if (res.ok && data.ok) {
+                        statusEl.className = 'stoq-ai-action-status is-ok';
+                        statusEl.textContent = data.message || 'Berhasil diproses.';
+                        if (decision === 'confirm') {
+                            notify(data.message || 'Data berhasil disimpan.', 'success');
+                        }
+                    } else {
+                        statusEl.className = 'stoq-ai-action-status is-err';
+                        statusEl.textContent = data.error || 'Gagal memproses aksi.';
+                    }
+                    btns.appendChild(statusEl);
+                } catch (err) {
+                    confirmBtn.disabled = false;
+                    cancelBtn.disabled = false;
+                    notify('Koneksi ke server gagal saat konfirmasi.', 'error');
+                }
+            }
+
+            confirmBtn.addEventListener('click', function () { sendDecision('confirm'); });
+            cancelBtn.addEventListener('click', function () { sendDecision('cancel'); });
+
+            btns.appendChild(confirmBtn);
+            btns.appendChild(cancelBtn);
+            card.appendChild(btns);
+            messagesEl.appendChild(card);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        function appendMsg(text, kind) {
+            var div = document.createElement('div');
+            div.className = 'stoq-ai-msg stoq-ai-msg--' + kind;
+            if (kind === 'bot') {
+                div.innerHTML = renderMarkdownSafe(text);
+            } else {
+                div.textContent = text;
+            }
+            messagesEl.appendChild(div);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            return div;
+        }
+
+        openBtn.addEventListener('click', openDrawer);
+        if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+        if (newSessionBtn) newSessionBtn.addEventListener('click', createNewSession);
+        if (historyToggleBtn && historyPanel) {
+            historyToggleBtn.addEventListener('click', function () {
+                var nextHidden = !historyPanel.hidden;
+                historyPanel.hidden = nextHidden;
+                historyToggleBtn.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+                if (!nextHidden) loadSessionsList();
+            });
+        }
+        backdrop.addEventListener('click', function (e) {
+            if (e.target === backdrop) closeDrawer();
+        });
+
+        document.querySelectorAll('.stoq-ai-chip').forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                var prompt = chip.getAttribute('data-ai-prompt') || '';
+                if (!prompt || busy) return;
+                input.value = prompt;
+                form.dispatchEvent(new Event('submit', { cancelable: true }));
+            });
+        });
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (busy) return;
+
+            var text = (input.value || '').trim();
+            if (!text) return;
+
+            busy = true;
+            input.value = '';
+            if (sendBtn) sendBtn.setAttribute('disabled', 'disabled');
+
+            appendMsg(text, 'user');
+            var loadingEl = appendMsg('Sedang memeriksa data...', 'bot');
+
+            try {
+                var headers = {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                };
+                if (csrfInput && csrfInput.value) {
+                    headers['X-CSRF-TOKEN'] = csrfInput.value;
+                }
+
+                var res = await fetch(form.getAttribute('action') || '/api/ai/chat', {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({
+                        message: text,
+                        session_uuid: currentSessionUuid
+                    })
+                });
+
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) {
+                    csrfInput.value = data.csrf_hash;
+                }
+                if (data.session && data.session.uuid) {
+                    setCurrentSession(data.session.uuid);
+                    loadSessionsList();
+                }
+
+                if (res.ok && data.ok && data.reply) {
+                    loadingEl.innerHTML = renderMarkdownSafe(data.reply);
+                    if (Array.isArray(data.pending_actions)) {
+                        data.pending_actions.forEach(appendActionCard);
+                    }
+                } else {
+                    loadingEl.className = 'stoq-ai-msg stoq-ai-msg--error';
+                    loadingEl.textContent = data.error || 'Gagal mendapatkan jawaban dari Asisten AI.';
+                }
+            } catch (err) {
+                loadingEl.className = 'stoq-ai-msg stoq-ai-msg--error';
+                loadingEl.textContent = 'Koneksi ke server gagal. Silakan coba lagi.';
+            } finally {
+                busy = false;
+                if (sendBtn) sendBtn.removeAttribute('disabled');
+                input.focus();
+            }
         });
     })();
 })();

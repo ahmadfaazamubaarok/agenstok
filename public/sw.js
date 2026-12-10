@@ -1,10 +1,10 @@
-const CACHE_NAME = 'stokpedia-pwa-v5';
+const CACHE_NAME = 'agenstok-pwa-v1';
 const PRECACHE_URLS = [
     '/offline.html',
     '/manifest.webmanifest',
     '/assets/css/stoq.css',
     '/assets/css/landing.css',
-    '/assets/icons/logo-stokpedia.svg',
+    '/assets/icons/logo-agenstok.svg',
     '/assets/icons/icon-192.png',
     '/assets/icons/icon-512.png'
 ];

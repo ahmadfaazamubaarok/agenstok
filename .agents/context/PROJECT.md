@@ -1,9 +1,9 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-10 | Commit: `3db8788` + tombol pasang aplikasi PWA di sidebar Owner & Super Admin
+> Last updated: 2026-12-10 | Commit: `5e1fbce` + rebranding Agenstok & AI Agent (cek & olah data via konfirmasi)
 
 ## Ringkasan
-Stokpedia (sebelumnya STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
+Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
 
 **Status produksi:** live di Hostinger Shared Hosting (Premium) pada domain `bakekok.web.id` (didaftarkan di IDwebhost, nameserver diarahkan ke Hostinger), dengan Super Admin di `app.bakekok.web.id` dan tenant di `<subdomain>.bakekok.web.id` (mis. `bisa.bakekok.web.id` = PT Bisa / owner Arman). Struktur deploy: `~/domains/bakekok.web.id/public_html/` (document root, isi `public/`) sejajar dengan `~/domains/bakekok.web.id/stoq/` (inti proyek: `app/`, `vendor/`, `writable/`, `.env`, `spark`).
 
@@ -83,6 +83,7 @@ docker compose exec app php vendor/bin/phpunit
 - `tenant.appHost` - Host platform Super Admin (`app.localhost` di dev, `app.bakekok.web.id` di produksi)
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` - Kredensial OAuth 2.0 Google (`GOOGLE_REDIRECT_URI` = `https://<appHost>/auth/google/callback`)
 - `SUPERADMIN_NAME`, `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD` - Kredensial awal seeder Super Admin (hanya di `.env`, jangan dicatat nilainya)
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_MAX_TOOL_ROUNDS`, `GEMINI_TIMEOUT` - Konfigurasi AI Agent Gemini (`Config\AiAgent`)
 - `database.default.hostname` - Host MySQL (`db` di Docker, `localhost` di Hostinger)
 - `database.default.database` - Nama database (`stoq`)
 - `database.default.username` - User database
@@ -91,6 +92,7 @@ docker compose exec app php vendor/bin/phpunit
 - `database.default.port` - Port MySQL (`3306`)
 
 ## Keputusan penting
+- [2026-12-10] Nama produk diganti **Agenstok** (dari Stokpedia). Seluruh teks yang tampil ke pengguna (landing, login, sidebar, manifest/PWA, offline page, laporan, label, README, PRD) dan aset ikon `logo-stokpedia(.white).svg` → `logo-agenstok(.white).svg` diganti; identifier internal `stoq-*` tetap dipertahankan.
 - [2026-12-05] Nama produk diganti **Stokpedia** (dari STOQ). Semua teks yang tampil ke pengguna (landing, login, sidebar, manifest/PWA, offline page, laporan, label) dan aset logo ikon diganti. Wordmark landing yang sebelumnya SVG gambar huruf "STOQ" diganti ikon kubus + span teks `Stokpedia` agar mengikuti font halaman. **Identifier internal dipertahankan** (`stoq-*` di CSS, `stoq.js`, `window.stoqToast`/`stoqDrawer`, key `stoq_theme`, kelas PHP, nama container Docker `stoq-app`, DB `stoq`) karena tidak terlihat pengguna dan rename-nya berisiko merusak styling/JS tanpa manfaat.
 - [2026-12-02] Environment menggunakan Docker Desktop (`compose.yaml` + `Dockerfile`: PHP 8.3-apache di port `5000:80` & MySQL 8.4 di port `3306:3306`) karena PHP host adalah 7.4.33 sedangkan CI4 v4.7.6 membutuhkan PHP >= 8.1.
 - [2026-12-02] Domain development lokal memakai `*.localhost:5000` (`app.localhost:5000`, `<tenant>.localhost:5000`).
@@ -123,6 +125,11 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-10 - **Lengkapi Seluruh Tool Olah Data AI & Auto-Retry**: tambah `prepare_update_product`, `prepare_create/update_warehouse`, `prepare_create/update_category`, `prepare_create/update_unit`, `prepare_archive_restore_entity`, dan `prepare_reverse_transaction` di `AiToolRegistry` + `AiActionService`, serta auto-retry (maks 2x pada status 429/503) di `GeminiAgentService`.
+- 2026-12-10 - **Riwayat Chat AI Persisten (DB)**: tambah migrasi `2026-12-10-000019_CreateAiChatTables` (`ai_chat_sessions`, `ai_chat_messages`), `AiChatHistoryService`, endpoint `/api/ai/sessions` (list, create, show, delete) di `AiAgentController` & `Routes.php`, serta toolbar `+ Sesi Baru` / `Riwayat` / hapus sesi di `layouts/app.php` + `stoq.js` + `stoq.css`.
+- 2026-12-10 - **AI Agentic Olah Data (Human-in-the-Loop)**: tambah `AiActionService` (draft cache 5 menit + token sekali pakai), tool `prepare_stock_transaction` / `prepare_update_min_stock` / `prepare_create_product` / `list_categories_and_units` di `AiToolRegistry`, endpoint `POST /api/ai/confirm` di `AiAgentController`, kartu konfirmasi di `stoq.js` + `stoq.css`, formatter Markdown aman di chat UI, serta default model `gemini-3.5-flash-lite` dan normalisasi `functionCall.args` (`{}`).
+- 2026-12-10 - **Setup AI Agentic (Gemini Read-Only)**: tambah `Config\AiAgent`, `env` (`GEMINI_API_KEY`, `GEMINI_MODEL`), `AiToolRegistry` (9 tool cek data terikat `tenant_id` & `PermissionService`), `GeminiAgentService` (loop *function calling* channel-agnostic untuk web & Telegram), `AiAgentController::chat` (`POST /api/ai/chat`), drawer chat Asisten AI di `layouts/app.php` + `stoq.css` + `stoq.js`, serta `tests/feature/AiAgentTest.php`.
+- 2026-12-10 - **Rebranding Stokpedia → Agenstok**: ubah seluruh nama produk di `app/Language/id/{App,Auth}.php`, `TenantContext`, `ReportController`, `app/Views/{partials/_pwa_head,layouts/app,layouts/auth,dashboard/index,reports/stock_card,reports/stock_card_pdf,landing/index}.php` (termasuk `.agenstok.com`), `public/{sw.js,offline.html,manifest.webmanifest}`, `public/assets/js/stoq.js`, header komentar `stoq.css` & `landing.css`, `README.md`, `PRD.md`, serta rename `logo-stokpedia(-white).svg` → `logo-agenstok(-white).svg` dan bump cache SW ke `agenstok-pwa-v1`.
 - 2026-12-10 - **Tombol Pasang di Perangkat (PWA install prompt)** (`app/Views/layouts/app.php`, `public/assets/css/stoq.css`, `public/assets/js/stoq.js`): tambah tombol `#appInstalPwa` di footer sidebar untuk Owner & Super Admin, menangkap event `beforeinstallprompt`/`appinstalled`, deteksi mode standalone, dan fallback panduan manual (termasuk iOS).
 - 2026-12-05 - **Rebranding STOQ → Stokpedia**: judul & meta landing, `App.appName`/`Auth.loginTitle`/`TenantContext`, fallback nama tenant di laporan & PDF, sidebar/login, `manifest.webmanifest`, `offline.html`, `_pwa_head.php`, alt/aria-label, README & PRD. Aset `logo-stoq(.white).svg` → `logo-stokpedia(.white).svg` (ikon kubus, tanpa teks); wordmark landing `assets/img/landing/logo-stoq.svg` dihapus dan diganti ikon + `.site-brand-word` (Montserrat 22px) di nav & footer; service worker `stokpedia-pwa-v4`. Identifier internal (CSS `stoq-`, `stoq.js`, container, DB) tidak diubah.
 - 2026-12-05 - **Folder usaha lebih besar + tepi teks + scroll-spy navbar** (`app/Views/landing/index.php`, `public/assets/css/landing.css`): grid usaha dilebarkan ke `min(1400px, 100vw - 48px)` (folder 266→333px di 1440, teks ikut membesar via container query); `aspect-ratio` folder diganti ke ukuran penuh SVG `438.919/385` dan padding dihitung dari batas folder yang tergambar (bukan bounding SVG yang mengandung margin bayangan) → margin teks samping 9→28px, bawah 2→27px, deskripsi inset 8px simetris di dalam lebar folder. Navbar: link section aktif diberi garis bawah lime 3px + warna heading + `aria-current`, digerakkan scroll-spy (garis pemicu 40% viewport; dasar halaman → link terakhir). Terverifikasi CDP 1440/1024/390: overX false, nav berpindah benar (Beranda→Usaha→Fitur→Paket→Blog), margin konsisten di semua breakpoint.

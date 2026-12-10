@@ -106,7 +106,7 @@ $periodText  = ($dateFrom !== '' || $dateTo !== '')
     <table class="header-table">
         <tr>
             <td>
-                <div class="brand"><?= esc($tenantName ?? 'Stokpedia') ?></div>
+                <div class="brand"><?= esc($tenantName ?? 'Agenstok') ?></div>
                 <div class="subtitle">Laporan Pergerakan &amp; Laba Rugi Persediaan</div>
             </td>
             <td style="text-align:right;font-size:9.5px;color:#475569;">

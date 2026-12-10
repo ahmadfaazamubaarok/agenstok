@@ -1,6 +1,6 @@
-# Stokpedia — SaaS Manajemen Gudang & Inventori Multi-Tenant
+# Agenstok — SaaS Manajemen Gudang & Inventori Multi-Tenant
 
-Stokpedia adalah platform SaaS manajemen gudang dan inventori multi-tenant berbasis **CodeIgniter 4** dan **MySQL 8 (InnoDB)**. Setiap bisnis (tenant) berjalan di subdomain terisolasi dengan katalog produk terpusat, saldo stok independen per gudang, ledger transaksi append-only, serta kontrol akses granular untuk Admin Gudang.
+Agenstok adalah platform SaaS manajemen gudang dan inventori multi-tenant berbasis **CodeIgniter 4** dan **MySQL 8 (InnoDB)**. Setiap bisnis (tenant) berjalan di subdomain terisolasi dengan katalog produk terpusat, saldo stok independen per gudang, ledger transaksi append-only, serta kontrol akses granular untuk Admin Gudang.
 
 ## Stack Teknologi
 - **Backend**: PHP 8.3 (Apache), CodeIgniter v4.7.6

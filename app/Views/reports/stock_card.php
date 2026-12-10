@@ -118,7 +118,7 @@
     <div class="stoq-stock-card-sheet">
         <div class="stoq-sc-header">
             <div>
-                <div class="stoq-sc-brand"><?= esc($tenantName ?? 'Stokpedia') ?></div>
+                <div class="stoq-sc-brand"><?= esc($tenantName ?? 'Agenstok') ?></div>
                 <div style="font-size:12px;color:#475569;">Laporan Pergerakan &amp; Laba Rugi Persediaan</div>
             </div>
         </div>

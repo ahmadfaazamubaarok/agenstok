@@ -81,10 +81,10 @@ final class TenantContext
     public static function name(): string
     {
         if (self::isPlatform()) {
-            return 'Stokpedia Platform';
+            return 'Agenstok Platform';
         }
 
-        return (string) (self::$tenant['name'] ?? 'Stokpedia');
+        return (string) (self::$tenant['name'] ?? 'Agenstok');
     }
 
     public static function subdomain(): string

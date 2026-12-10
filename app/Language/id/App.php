@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'appName'             => 'Stokpedia',
-    'platformTitle'       => 'Stokpedia Platform',
+    'appName'             => 'Agenstok',
+    'platformTitle'       => 'Agenstok Platform',
     'tenantNotFoundTitle' => 'Owner Tidak Ditemukan',
-    'tenantNotFoundBody'  => 'Alamat subdomain yang Anda akses tidak terdaftar pada sistem Stokpedia.',
+    'tenantNotFoundBody'  => 'Alamat subdomain yang Anda akses tidak terdaftar pada sistem Agenstok.',
     'tenantSuspendedTitle'=> 'Akun Ditangguhkan',
     'tenantSuspendedBody' => 'Akses untuk owner ini sedang ditangguhkan atau tidak aktif. Hubungi administrator platform.',
     'forbiddenTitle'      => 'Akses Ditolak',

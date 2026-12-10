@@ -1,6 +1,6 @@
 {
-  "name": "Stokpedia — Manajemen Gudang & Inventori",
-  "short_name": "Stokpedia",
+  "name": "Agenstok — Manajemen Gudang & Inventori",
+  "short_name": "Agenstok",
   "description": "Platform manajemen gudang, stok, transaksi, dan kartu stok multi-tenant.",
   "start_url": "/",
   "scope": "/",

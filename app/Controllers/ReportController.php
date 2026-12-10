@@ -69,7 +69,7 @@ class ReportController extends BaseController
         if ($export === 'pdf' && $card['product'] !== null) {
             $html = view('reports/stock_card_pdf', [
                 'card'       => $card,
-                'tenantName' => (string) (\App\Libraries\TenantContext::tenant()['name'] ?? 'Stokpedia'),
+                'tenantName' => (string) (\App\Libraries\TenantContext::tenant()['name'] ?? 'Agenstok'),
                 'dateFrom'   => $dateFrom,
                 'dateTo'     => $dateTo,
             ]);
@@ -110,7 +110,7 @@ class ReportController extends BaseController
         return view('reports/stock_card', [
             'title'       => 'Laporan Kartu Stok',
             'card'        => $card,
-            'tenantName'  => (string) (\App\Libraries\TenantContext::tenant()['name'] ?? 'Stokpedia'),
+            'tenantName'  => (string) (\App\Libraries\TenantContext::tenant()['name'] ?? 'Agenstok'),
             'warehouses'  => (new PermissionService())->getAccessibleWarehouses($userId),
             'products'    => (new ProductModel())->select('id, sku, name')->where('archived_at IS NULL', null, false)->orderBy('name', 'ASC')->findAll(),
             'warehouseId' => $warehouseId,

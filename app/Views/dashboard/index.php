@@ -40,7 +40,7 @@
     $questStorageKey = 'stoq_quest_dismissed_' . \App\Libraries\TenantContext::subdomain();
     $foundNext       = false;
     ?>
-    <section class="quest-card" id="onboarding-quest-card" aria-label="Panduan Memulai Stokpedia">
+    <section class="quest-card" id="onboarding-quest-card" aria-label="Panduan Memulai Agenstok">
         <div class="quest-header">
             <div>
                 <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:4px;">

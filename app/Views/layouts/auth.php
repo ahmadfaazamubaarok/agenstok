@@ -19,8 +19,8 @@
     ?>
     <div class="auth-header">
         <a href="<?= esc($landingUrl) ?>" class="stoq-brand" style="text-decoration:none;" title="Kembali ke Halaman Utama">
-            <img src="/assets/icons/logo-stokpedia.svg" alt="Stokpedia" width="28" height="28">
-            Stokpedia
+            <img src="/assets/icons/logo-agenstok.svg" alt="Agenstok" width="28" height="28">
+            Agenstok
             <span class="stoq-brand-chip"><?= esc(\App\Libraries\TenantContext::isPlatform() ? 'Platform' : 'Gudang') ?></span>
         </a>
     </div>

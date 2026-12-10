@@ -1,6 +1,6 @@
-# Stokpedia — Product Requirements Document (PRD) v2
+# Agenstok — Product Requirements Document (PRD) v2
 
-**Produk:** Stokpedia — SaaS manajemen gudang & inventori multi-tenant
+**Produk:** Agenstok — SaaS manajemen gudang & inventori multi-tenant
 **Framework:** CodeIgniter 4 (project sudah ada di repo)
 **Status:** Spesifikasi siap eksekusi (v2, hasil perbaikan PRD awal)
 **Dokumen ini adalah sumber kebenaran tunggal.** Jika ada konflik dengan dokumen lain, dokumen ini menang, kecuali `DESIGN.md` untuk urusan visual UI.
@@ -29,7 +29,7 @@
 
 ## 1. Ringkasan Produk
 
-Stokpedia memungkinkan pemilik usaha mengelola banyak gudang, satu katalog produk terpusat, dan stok per gudang dalam satu platform. Setiap pemilik usaha adalah satu **tenant** yang terisolasi penuh dan diakses lewat **subdomain** sendiri (mis. `budi.stoq.test`, `sarah.stoq.test`).
+Agenstok memungkinkan pemilik usaha mengelola banyak gudang, satu katalog produk terpusat, dan stok per gudang dalam satu platform. Setiap pemilik usaha adalah satu **tenant** yang terisolasi penuh dan diakses lewat **subdomain** sendiri (mis. `budi.stoq.test`, `sarah.stoq.test`).
 
 ### Tujuan
 - Mengelola inventori banyak gudang dengan mudah.

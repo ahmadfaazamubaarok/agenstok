@@ -1,0 +1,1398 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Enums\TransactionType;
+use App\Enums\UserRole;
+use Config\Database;
+
+/**
+ * Registry tool read-only & draft aksi mutasi (Human-in-the-Loop) untuk AI Agent.
+ * Seluruh eksekusi tool terikat pada tenant_id dan PermissionService pengguna.
+ */
+class AiToolRegistry
+{
+    private PermissionService $permissions;
+    private AiActionService $actions;
+
+    public function __construct(?PermissionService $permissions = null, ?AiActionService $actions = null)
+    {
+        $this->permissions = $permissions ?? new PermissionService();
+        $this->actions     = $actions ?? new AiActionService();
+    }
+
+    /**
+     * Mengembalikan daftar deklarasi fungsi Gemini sesuai izin pengguna.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getDeclarationsForUser(int $userId, int $tenantId, string $userRole = ''): array
+    {
+        $canStock       = $this->permissions->hasPermission($userId, 'stock.view', $tenantId);
+        $canReport      = $this->permissions->hasPermission($userId, 'report.view', $tenantId);
+        $canTransaction = $this->permissions->hasPermission($userId, 'transaction.view', $tenantId);
+        $canStockIn     = $this->permissions->hasPermission($userId, 'stock.in', $tenantId);
+        $canStockOut    = $this->permissions->hasPermission($userId, 'stock.out', $tenantId);
+        $canStockAdjust = $this->permissions->hasPermission($userId, 'stock.adjust', $tenantId);
+        $isOwner        = $userRole === UserRole::OWNER;
+
+        $declarations = [
+            [
+                'name'        => 'get_dashboard_summary',
+                'description' => 'Ambil ringkasan KPI dashboard tenant: total produk, gudang, stok menipis, stok habis, dan transaksi terbaru.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => new \stdClass(),
+                ],
+            ],
+            [
+                'name'        => 'get_accessible_warehouses',
+                'description' => 'Ambil daftar gudang aktif yang dapat diakses oleh pengguna (mengembalikan id, kode, dan nama gudang).',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => new \stdClass(),
+                ],
+            ],
+        ];
+
+        if ($canStock) {
+            $declarations[] = [
+                'name'        => 'check_stock_matrix',
+                'description' => 'Cek saldo stok produk di semua gudang yang dapat diakses, bisa difilter dengan kata kunci nama/SKU produk.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'search' => [
+                            'type'        => 'STRING',
+                            'description' => 'Kata kunci nama atau SKU produk (opsional).',
+                        ],
+                        'limit' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'Jumlah maksimal produk yang diambil (1-30, default 15).',
+                        ],
+                    ],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'check_warehouse_stock',
+                'description' => 'Cek daftar stok barang di satu gudang tertentu berdasarkan warehouse_id.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik gudang dari get_accessible_warehouses.',
+                        ],
+                        'search' => [
+                            'type'        => 'STRING',
+                            'description' => 'Kata kunci nama atau SKU produk (opsional).',
+                        ],
+                        'status' => [
+                            'type'        => 'STRING',
+                            'description' => 'Filter status stok: available, low, out, atau kosong untuk semua.',
+                        ],
+                    ],
+                    'required' => ['warehouse_id'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'search_products',
+                'description' => 'Cari master produk berdasarkan nama, SKU, atau barcode (menampilkan harga beli, harga jual, kategori, dan satuan).',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'search' => [
+                            'type'        => 'STRING',
+                            'description' => 'Kata kunci nama, SKU, atau barcode produk.',
+                        ],
+                    ],
+                ],
+            ];
+        }
+
+        if ($canReport) {
+            $declarations[] = [
+                'name'        => 'get_low_stock_report',
+                'description' => 'Ambil laporan produk yang stoknya menipis atau habis (bisa difilter per warehouse_id).',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID gudang (opsional, kosongkan untuk semua gudang).',
+                        ],
+                    ],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'get_movement_summary',
+                'description' => 'Ambil rekap total stok masuk dan keluar per produk pada rentang tanggal tertentu.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID gudang (opsional).',
+                        ],
+                        'date_from' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal mulai format YYYY-MM-DD (opsional).',
+                        ],
+                        'date_to' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal akhir format YYYY-MM-DD (opsional).',
+                        ],
+                    ],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'get_stock_card',
+                'description' => 'Ambil Kartu Stok beserta kalkulasi nilai masuk/keluar, HPP, dan laba/rugi untuk satu produk di satu gudang.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik gudang.',
+                        ],
+                        'product_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik produk.',
+                        ],
+                        'date_from' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal mulai format YYYY-MM-DD (opsional).',
+                        ],
+                        'date_to' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal akhir format YYYY-MM-DD (opsional).',
+                        ],
+                    ],
+                    'required' => ['warehouse_id', 'product_id'],
+                ],
+            ];
+        }
+
+        if ($canTransaction) {
+            $declarations[] = [
+                'name'        => 'list_recent_transactions',
+                'description' => 'Ambil daftar transaksi stok terbaru dengan filter opsional tipe (in, out, adjustment), gudang, atau rentang tanggal.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'type' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tipe transaksi: in, out, atau adjustment (opsional).',
+                        ],
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID gudang (opsional).',
+                        ],
+                        'date_from' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal mulai YYYY-MM-DD (opsional).',
+                        ],
+                        'date_to' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal akhir YYYY-MM-DD (opsional).',
+                        ],
+                    ],
+                ],
+            ];
+        }
+
+        if ($canStockIn || $canStockOut || $canStockAdjust) {
+            $allowedTypes = [];
+            if ($canStockIn) {
+                $allowedTypes[] = 'in';
+            }
+            if ($canStockOut) {
+                $allowedTypes[] = 'out';
+            }
+            if ($canStockAdjust) {
+                $allowedTypes[] = 'adjustment';
+            }
+
+            $declarations[] = [
+                'name'        => 'prepare_stock_transaction',
+                'description' => 'Siapkan DRAFT transaksi stok (masuk/keluar/opname) untuk dikonfirmasi pengguna sebelum disimpan. Tipe yang diizinkan: ' . implode(', ', $allowedTypes) . '.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'type' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tipe transaksi: in (stok masuk), out (stok keluar), atau adjustment (stok opname).',
+                        ],
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik gudang tujuan/asal.',
+                        ],
+                        'transaction_date' => [
+                            'type'        => 'STRING',
+                            'description' => 'Tanggal transaksi YYYY-MM-DD (default hari ini).',
+                        ],
+                        'notes' => [
+                            'type'        => 'STRING',
+                            'description' => 'Catatan transaksi (opsional).',
+                        ],
+                        'items' => [
+                            'type'        => 'ARRAY',
+                            'description' => 'Daftar item transaksi.',
+                            'items'       => [
+                                'type'       => 'OBJECT',
+                                'properties' => [
+                                    'product_id' => [
+                                        'type'        => 'INTEGER',
+                                        'description' => 'ID numerik produk.',
+                                    ],
+                                    'qty' => [
+                                        'type'        => 'NUMBER',
+                                        'description' => 'Jumlah barang (untuk in/out > 0; untuk adjustment adalah jumlah stok fisik akhir >= 0).',
+                                    ],
+                                    'unit_price' => [
+                                        'type'        => 'NUMBER',
+                                        'description' => 'Harga jual satuan opsional khusus tipe out.',
+                                    ],
+                                ],
+                                'required' => ['product_id', 'qty'],
+                            ],
+                        ],
+                    ],
+                    'required' => ['type', 'warehouse_id', 'items'],
+                ],
+            ];
+        }
+
+        if ($isOwner) {
+            $declarations[] = [
+                'name'        => 'list_categories_and_units',
+                'description' => 'Ambil daftar kategori dan satuan aktif yang tersedia (untuk referensi pembuatan produk baru).',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => new \stdClass(),
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_update_min_stock',
+                'description' => 'Siapkan DRAFT perubahan batas minimum stok suatu produk di gudang tertentu untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik gudang.',
+                        ],
+                        'product_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik produk.',
+                        ],
+                        'min_stock' => [
+                            'type'        => 'NUMBER',
+                            'description' => 'Nilai batas minimum stok baru (>= 0).',
+                        ],
+                    ],
+                    'required' => ['warehouse_id', 'product_id', 'min_stock'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_create_product',
+                'description' => 'Siapkan DRAFT pembuatan produk baru untuk dikonfirmasi Owner sebelum disimpan.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'name' => [
+                            'type'        => 'STRING',
+                            'description' => 'Nama produk baru.',
+                        ],
+                        'unit_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID satuan dari list_categories_and_units.',
+                        ],
+                        'sku' => [
+                            'type'        => 'STRING',
+                            'description' => 'Kode SKU (opsional, otomatis dibuat jika kosong).',
+                        ],
+                        'category_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID kategori (opsional).',
+                        ],
+                        'purchase_price' => [
+                            'type'        => 'NUMBER',
+                            'description' => 'Harga beli / kulak (opsional, default 0).',
+                        ],
+                        'selling_price' => [
+                            'type'        => 'NUMBER',
+                            'description' => 'Harga jual (opsional, default 0).',
+                        ],
+                        'default_min_stock' => [
+                            'type'        => 'NUMBER',
+                            'description' => 'Minimum stok default (opsional, default 0).',
+                        ],
+                    ],
+                    'required' => ['name', 'unit_id'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_update_product',
+                'description' => 'Siapkan DRAFT edit/perubahan data produk yang sudah ada (nama, SKU, barcode, kategori, satuan, harga beli/jual, min stok) untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'product_id'        => ['type' => 'INTEGER', 'description' => 'ID numerik produk yang akan diubah.'],
+                        'name'              => ['type' => 'STRING', 'description' => 'Nama produk baru (opsional).'],
+                        'sku'               => ['type' => 'STRING', 'description' => 'SKU baru (opsional).'],
+                        'barcode'           => ['type' => 'STRING', 'description' => 'Barcode baru (opsional).'],
+                        'category_id'       => ['type' => 'INTEGER', 'description' => 'ID kategori baru (opsional).'],
+                        'unit_id'           => ['type' => 'INTEGER', 'description' => 'ID satuan baru (opsional).'],
+                        'purchase_price'    => ['type' => 'NUMBER', 'description' => 'Harga beli baru (opsional).'],
+                        'selling_price'     => ['type' => 'NUMBER', 'description' => 'Harga jual baru (opsional).'],
+                        'default_min_stock' => ['type' => 'NUMBER', 'description' => 'Minimum stok default baru (opsional).'],
+                        'description'       => ['type' => 'STRING', 'description' => 'Deskripsi produk baru (opsional).'],
+                    ],
+                    'required' => ['product_id'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_create_warehouse',
+                'description' => 'Siapkan DRAFT pembuatan gudang baru untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'name'    => ['type' => 'STRING', 'description' => 'Nama gudang baru.'],
+                        'code'    => ['type' => 'STRING', 'description' => 'Kode gudang (opsional, otomatis dibuat jika kosong).'],
+                        'address' => ['type' => 'STRING', 'description' => 'Alamat gudang (opsional).'],
+                        'phone'   => ['type' => 'STRING', 'description' => 'Nomor telepon gudang (opsional).'],
+                    ],
+                    'required' => ['name'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_update_warehouse',
+                'description' => 'Siapkan DRAFT edit/perubahan data gudang yang sudah ada untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => ['type' => 'INTEGER', 'description' => 'ID numerik gudang.'],
+                        'name'         => ['type' => 'STRING', 'description' => 'Nama gudang baru (opsional).'],
+                        'code'         => ['type' => 'STRING', 'description' => 'Kode gudang baru (opsional).'],
+                        'address'      => ['type' => 'STRING', 'description' => 'Alamat gudang baru (opsional).'],
+                        'phone'        => ['type' => 'STRING', 'description' => 'Telepon gudang baru (opsional).'],
+                        'is_active'    => ['type' => 'INTEGER', 'description' => 'Status aktif: 1 aktif, 0 nonaktif (opsional).'],
+                    ],
+                    'required' => ['warehouse_id'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_create_category',
+                'description' => 'Siapkan DRAFT penambahan kategori produk baru untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'name' => ['type' => 'STRING', 'description' => 'Nama kategori baru.'],
+                    ],
+                    'required' => ['name'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_update_category',
+                'description' => 'Siapkan DRAFT perubahan nama kategori yang sudah ada untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'category_id' => ['type' => 'INTEGER', 'description' => 'ID numerik kategori.'],
+                        'name'        => ['type' => 'STRING', 'description' => 'Nama kategori baru.'],
+                    ],
+                    'required' => ['category_id', 'name'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_create_unit',
+                'description' => 'Siapkan DRAFT penambahan satuan baru untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'name'          => ['type' => 'STRING', 'description' => 'Nama satuan baru (mis. Pcs, Kg, Dus).'],
+                        'allow_decimal' => ['type' => 'BOOLEAN', 'description' => 'Apakah satuan boleh desimal (default false).'],
+                    ],
+                    'required' => ['name'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_update_unit',
+                'description' => 'Siapkan DRAFT perubahan satuan yang sudah ada untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'unit_id'       => ['type' => 'INTEGER', 'description' => 'ID numerik satuan.'],
+                        'name'          => ['type' => 'STRING', 'description' => 'Nama satuan baru.'],
+                        'allow_decimal' => ['type' => 'BOOLEAN', 'description' => 'Apakah satuan boleh desimal (opsional).'],
+                    ],
+                    'required' => ['unit_id', 'name'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_archive_restore_entity',
+                'description' => 'Siapkan DRAFT arsipkan atau pulihkan master data (product, warehouse, category, unit) untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'entity_type' => ['type' => 'STRING', 'description' => 'Jenis data: product, warehouse, category, atau unit.'],
+                        'action'      => ['type' => 'STRING', 'description' => 'Aksi: archive (arsipkan) atau restore (pulihkan).'],
+                        'id'          => ['type' => 'INTEGER', 'description' => 'ID numerik entitas.'],
+                    ],
+                    'required' => ['entity_type', 'action', 'id'],
+                ],
+            ];
+
+            $declarations[] = [
+                'name'        => 'prepare_reverse_transaction',
+                'description' => 'Siapkan DRAFT pembatalan (reversal) transaksi stok berdasarkan reference_number atau transaction_id untuk dikonfirmasi Owner.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'reference_number' => ['type' => 'STRING', 'description' => 'Nomor referensi transaksi (mis. IN-202612-0001).'],
+                        'reason_notes'     => ['type' => 'STRING', 'description' => 'Alasan pembatalan/reversal wajib diisi.'],
+                    ],
+                    'required' => ['reference_number', 'reason_notes'],
+                ],
+            ];
+        }
+
+        return $declarations;
+    }
+
+    /**
+     * Eksekusi tool dengan validasi izin.
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    public function execute(string $toolName, array $args, int $userId, int $tenantId, string $userRole = ''): array
+    {
+        return match ($toolName) {
+            'get_dashboard_summary'          => $this->execDashboardSummary($userId, $tenantId),
+            'get_accessible_warehouses'      => $this->execAccessibleWarehouses($userId, $tenantId),
+            'check_stock_matrix'             => $this->execStockMatrix($args, $userId, $tenantId),
+            'check_warehouse_stock'          => $this->execWarehouseStock($args, $userId, $tenantId),
+            'search_products'                => $this->execSearchProducts($args, $userId, $tenantId),
+            'get_low_stock_report'           => $this->execLowStock($args, $userId, $tenantId),
+            'get_movement_summary'           => $this->execMovementSummary($args, $userId, $tenantId),
+            'get_stock_card'                 => $this->execStockCard($args, $userId, $tenantId),
+            'list_recent_transactions'       => $this->execRecentTransactions($args, $userId, $tenantId),
+            'list_categories_and_units'      => $this->execCategoriesAndUnits($userRole),
+            'prepare_stock_transaction'      => $this->execPrepareStockTransaction($args, $userId, $tenantId),
+            'prepare_update_min_stock'       => $this->execPrepareUpdateMinStock($args, $userId, $tenantId, $userRole),
+            'prepare_create_product'         => $this->execPrepareCreateProduct($args, $userId, $tenantId, $userRole),
+            'prepare_update_product'         => $this->execPrepareUpdateProduct($args, $userId, $tenantId, $userRole),
+            'prepare_create_warehouse'       => $this->execPrepareCreateWarehouse($args, $userId, $tenantId, $userRole),
+            'prepare_update_warehouse'       => $this->execPrepareUpdateWarehouse($args, $userId, $tenantId, $userRole),
+            'prepare_create_category'        => $this->execPrepareCreateCategory($args, $userId, $tenantId, $userRole),
+            'prepare_update_category'        => $this->execPrepareUpdateCategory($args, $userId, $tenantId, $userRole),
+            'prepare_create_unit'            => $this->execPrepareCreateUnit($args, $userId, $tenantId, $userRole),
+            'prepare_update_unit'            => $this->execPrepareUpdateUnit($args, $userId, $tenantId, $userRole),
+            'prepare_archive_restore_entity' => $this->execPrepareArchiveRestore($args, $userId, $tenantId, $userRole),
+            'prepare_reverse_transaction'    => $this->execPrepareReverseTransaction($args, $userId, $tenantId, $userRole),
+            default                          => ['error' => 'Tool tidak dikenal: ' . $toolName],
+        };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function execDashboardSummary(int $userId, int $tenantId): array
+    {
+        $data = (new TenantDashboardService($this->permissions))->getDashboard($userId, $tenantId);
+
+        return [
+            'kpis'                => $data['kpis'] ?? [],
+            'low_stock_items'     => array_slice($data['low_stock_items'] ?? [], 0, 10),
+            'recent_transactions' => array_slice($data['recent_transactions'] ?? [], 0, 8),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function execAccessibleWarehouses(int $userId, int $tenantId): array
+    {
+        $warehouses = $this->permissions->getAccessibleWarehouses($userId, $tenantId);
+        $mapped     = array_map(static fn (array $w): array => [
+            'id'   => (int) $w['id'],
+            'code' => (string) ($w['code'] ?? ''),
+            'name' => (string) ($w['name'] ?? ''),
+        ], $warehouses);
+
+        return ['warehouses' => $mapped, 'count' => count($mapped)];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execStockMatrix(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'stock.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin stock.view'];
+        }
+
+        $search = trim((string) ($args['search'] ?? ''));
+        $limit  = max(1, min(30, (int) ($args['limit'] ?? 15)));
+        $res    = (new InventoryService($this->permissions))->getMatrix($userId, $search, $tenantId, 1, $limit);
+
+        return [
+            'total_products' => $res['total'] ?? 0,
+            'warehouses'     => array_map(static fn (array $w): array => [
+                'id'   => (int) $w['id'],
+                'code' => (string) ($w['code'] ?? ''),
+                'name' => (string) ($w['name'] ?? ''),
+            ], $res['warehouses'] ?? []),
+            'items' => $res['products'] ?? [],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execWarehouseStock(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'stock.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin stock.view'];
+        }
+
+        $warehouseId  = (int) ($args['warehouse_id'] ?? 0);
+        $search       = trim((string) ($args['search'] ?? ''));
+        $statusFilter = trim((string) ($args['status'] ?? ''));
+
+        $res = (new InventoryService($this->permissions))->getWarehouseStock(
+            $userId,
+            $warehouseId,
+            $search,
+            $statusFilter,
+            $tenantId,
+            1,
+            25
+        );
+
+        if ($res === null) {
+            return ['error' => 'Gudang tidak ditemukan atau Anda tidak memiliki akses ke gudang tersebut.'];
+        }
+
+        return [
+            'warehouse' => [
+                'id'   => (int) $res['warehouse']['id'],
+                'code' => (string) ($res['warehouse']['code'] ?? ''),
+                'name' => (string) ($res['warehouse']['name'] ?? ''),
+            ],
+            'total_items' => $res['total'] ?? 0,
+            'items'       => $res['items'] ?? [],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execSearchProducts(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'stock.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin stock.view'];
+        }
+
+        $search = trim((string) ($args['search'] ?? ''));
+        $res    = (new ProductService())->list($search, null, 'active', 'name_asc', 20);
+        $items  = array_map(static fn (array $p): array => [
+            'id'             => (int) $p['id'],
+            'sku'            => (string) ($p['sku'] ?? ''),
+            'name'           => (string) ($p['name'] ?? ''),
+            'category_name'  => (string) ($p['category_name'] ?? ''),
+            'unit_name'      => (string) ($p['unit_name'] ?? ''),
+            'purchase_price' => (string) ($p['purchase_price'] ?? '0'),
+            'sale_price'     => (string) ($p['sale_price'] ?? '0'),
+        ], $res['items'] ?? []);
+
+        return ['items' => $items, 'count' => count($items)];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execLowStock(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'report.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin report.view'];
+        }
+
+        $wid = isset($args['warehouse_id']) && (int) $args['warehouse_id'] > 0 ? (int) $args['warehouse_id'] : null;
+        $res = (new ReportService($this->permissions))->lowStockPaginated($userId, $wid, 1, 25, $tenantId);
+
+        return ['total' => $res['total'] ?? 0, 'items' => $res['items'] ?? []];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execMovementSummary(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'report.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin report.view'];
+        }
+
+        $wid      = isset($args['warehouse_id']) && (int) $args['warehouse_id'] > 0 ? (int) $args['warehouse_id'] : null;
+        $dateFrom = isset($args['date_from']) && $args['date_from'] !== '' ? (string) $args['date_from'] : null;
+        $dateTo   = isset($args['date_to']) && $args['date_to'] !== '' ? (string) $args['date_to'] : null;
+
+        $res = (new ReportService($this->permissions))->movementSummaryPaginated(
+            $userId,
+            $wid,
+            $dateFrom,
+            $dateTo,
+            1,
+            25,
+            $tenantId
+        );
+
+        return ['total' => $res['total'] ?? 0, 'items' => $res['items'] ?? []];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execStockCard(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'report.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin report.view'];
+        }
+
+        $wid      = (int) ($args['warehouse_id'] ?? 0);
+        $pid      = (int) ($args['product_id'] ?? 0);
+        $dateFrom = isset($args['date_from']) && $args['date_from'] !== '' ? (string) $args['date_from'] : null;
+        $dateTo   = isset($args['date_to']) && $args['date_to'] !== '' ? (string) $args['date_to'] : null;
+
+        $card = (new ReportService($this->permissions))->stockCard($userId, $wid, $pid, $dateFrom, $dateTo, $tenantId, 1, 20);
+        if ($card['product'] === null) {
+            return ['error' => 'Produk atau gudang tidak ditemukan / tidak dapat diakses.'];
+        }
+
+        return [
+            'warehouse'       => $card['warehouse']['name'] ?? '',
+            'product'         => [
+                'id'   => (int) $card['product']['id'],
+                'sku'  => (string) ($card['product']['sku'] ?? ''),
+                'name' => (string) ($card['product']['name'] ?? ''),
+            ],
+            'opening_balance' => $card['opening_balance'],
+            'total_in'        => $card['total_in'],
+            'total_out'       => $card['total_out'],
+            'closing_balance' => $card['closing_balance'],
+            'summary'         => $card['summary'] ?? [],
+            'movements'       => $card['movements'] ?? [],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execRecentTransactions(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'transaction.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin transaction.view'];
+        }
+
+        $filters = [
+            'type'         => (string) ($args['type'] ?? ''),
+            'warehouse_id' => isset($args['warehouse_id']) ? (int) $args['warehouse_id'] : 0,
+            'date_from'    => (string) ($args['date_from'] ?? ''),
+            'date_to'      => (string) ($args['date_to'] ?? ''),
+        ];
+
+        $res = (new TransactionQueryService($this->permissions))->listTransactions($userId, $filters, 1, 15);
+
+        return [
+            'total' => $res['total'] ?? 0,
+            'items' => array_map(static fn (array $t): array => [
+                'reference_number' => (string) ($t['reference_number'] ?? ''),
+                'type'             => (string) ($t['type'] ?? ''),
+                'transaction_date' => (string) ($t['transaction_date'] ?? ''),
+                'warehouse_name'   => (string) ($t['warehouse_name'] ?? ''),
+                'creator_name'     => (string) ($t['creator_name'] ?? ''),
+                'notes'            => (string) ($t['notes'] ?? ''),
+            ], $res['items'] ?? []),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function execCategoriesAndUnits(string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengakses daftar master kategori dan satuan.'];
+        }
+
+        $categories = array_map(static fn (array $c): array => [
+            'id'   => (int) $c['id'],
+            'name' => (string) ($c['name'] ?? ''),
+        ], (new CategoryService())->list('active'));
+
+        $units = array_map(static fn (array $u): array => [
+            'id'            => (int) $u['id'],
+            'name'          => (string) ($u['name'] ?? ''),
+            'allow_decimal' => (int) ($u['allow_decimal'] ?? 0) === 1,
+        ], (new UnitService())->list('active'));
+
+        return ['categories' => $categories, 'units' => $units];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareStockTransaction(array $args, int $userId, int $tenantId): array
+    {
+        $type        = trim((string) ($args['type'] ?? ''));
+        $warehouseId = (int) ($args['warehouse_id'] ?? 0);
+        $rawItems    = is_array($args['items'] ?? null) ? $args['items'] : [];
+        $txDate      = trim((string) ($args['transaction_date'] ?? date('Y-m-d')));
+        $notes       = trim((string) ($args['notes'] ?? ''));
+
+        $permMap = [
+            TransactionType::IN         => 'stock.in',
+            TransactionType::OUT        => 'stock.out',
+            TransactionType::ADJUSTMENT => 'stock.adjust',
+        ];
+        if (! isset($permMap[$type])) {
+            return ['error' => 'Tipe transaksi harus in, out, atau adjustment.'];
+        }
+        if (! $this->permissions->hasPermission($userId, $permMap[$type], $tenantId)) {
+            return ['error' => 'Anda tidak memiliki izin untuk tipe transaksi ' . $type . '.'];
+        }
+        if (! $this->permissions->hasWarehouseAccess($userId, $warehouseId, $tenantId)) {
+            return ['error' => 'Anda tidak memiliki akses ke gudang tersebut.'];
+        }
+        if ($rawItems === []) {
+            return ['error' => 'Daftar item transaksi tidak boleh kosong.'];
+        }
+
+        $db        = Database::connect();
+        $warehouse = $db->table('warehouses')
+            ->select('id, code, name')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $warehouseId)
+            ->where('archived_at IS NULL', null, false)
+            ->get()
+            ->getRowArray();
+        if (! is_array($warehouse)) {
+            return ['error' => 'Gudang tidak ditemukan atau sudah diarsipkan.'];
+        }
+
+        $productIds = array_values(array_unique(array_filter(array_map(
+            static fn ($it): int => (int) ($it['product_id'] ?? 0),
+            $rawItems
+        ))));
+        if ($productIds === []) {
+            return ['error' => 'product_id tidak valid.'];
+        }
+
+        $products = $db->table('products p')
+            ->select('p.id, p.sku, p.name, p.purchase_price, p.selling_price, u.name AS unit_name, u.allow_decimal')
+            ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
+            ->where('p.tenant_id', $tenantId)
+            ->where('p.archived_at IS NULL', null, false)
+            ->whereIn('p.id', $productIds)
+            ->get()
+            ->getResultArray();
+        $byId = [];
+        foreach ($products as $p) {
+            $byId[(int) $p['id']] = $p;
+        }
+
+        $resolvedItems = [];
+        $summaryLines  = [
+            'Gudang: ' . $warehouse['name'] . ' (' . $warehouse['code'] . ')',
+            'Tanggal: ' . $txDate,
+        ];
+
+        foreach ($rawItems as $it) {
+            $pid = (int) ($it['product_id'] ?? 0);
+            if (! isset($byId[$pid])) {
+                return ['error' => 'Produk ID ' . $pid . ' tidak ditemukan atau diarsipkan.'];
+            }
+            $prod = $byId[$pid];
+            $qty  = (float) ($it['qty'] ?? 0);
+            if ($type === TransactionType::ADJUSTMENT) {
+                if ($qty < 0) {
+                    return ['error' => 'Jumlah stok opname tidak boleh negatif untuk ' . $prod['name'] . '.'];
+                }
+            } elseif ($qty <= 0) {
+                return ['error' => 'Jumlah barang harus lebih dari 0 untuk ' . $prod['name'] . '.'];
+            }
+
+            $itemPayload = [
+                'product_id' => $pid,
+                'quantity'   => (string) $qty,
+            ];
+            $priceText = '';
+            if ($type === TransactionType::OUT && isset($it['unit_price'])) {
+                $itemPayload['unit_price'] = (string) ((float) $it['unit_price']);
+                $priceText                 = ' @ Rp ' . number_format((float) $it['unit_price'], 0, ',', '.');
+            }
+
+            $resolvedItems[] = $itemPayload;
+            $qtyLabel        = $type === TransactionType::ADJUSTMENT ? 'Stok fisik = ' . $qty : 'Qty: ' . $qty;
+            $summaryLines[]  = '• ' . $prod['name'] . ' (' . $prod['sku'] . ') — ' . $qtyLabel . ' ' . $prod['unit_name'] . $priceText;
+        }
+
+        if ($notes !== '') {
+            $summaryLines[] = 'Catatan: ' . $notes;
+        }
+
+        $typeLabels = [
+            TransactionType::IN         => 'Draft Transaksi Stok Masuk',
+            TransactionType::OUT        => 'Draft Transaksi Stok Keluar',
+            TransactionType::ADJUSTMENT => 'Draft Stok Opname (Penyesuaian)',
+        ];
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'stock_transaction',
+            $typeLabels[$type],
+            $summaryLines,
+            [
+                'type'         => $type,
+                'warehouse_id' => $warehouseId,
+                'items'        => $resolvedItems,
+                'meta'         => [
+                    'transaction_date' => $txDate,
+                    'notes'            => $notes !== '' ? $notes : null,
+                ],
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Tampilkan ringkasan draft ini kepada pengguna dan minta mereka menekan tombol Konfirmasi & Simpan.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareUpdateMinStock(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengubah batas minimum stok.'];
+        }
+
+        $warehouseId = (int) ($args['warehouse_id'] ?? 0);
+        $productId   = (int) ($args['product_id'] ?? 0);
+        $minStock    = (float) ($args['min_stock'] ?? -1);
+        if ($minStock < 0) {
+            return ['error' => 'Nilai minimum stok harus >= 0.'];
+        }
+
+        $db        = Database::connect();
+        $warehouse = $db->table('warehouses')->select('id, code, name')->where('tenant_id', $tenantId)->where('id', $warehouseId)->where('archived_at IS NULL', null, false)->get()->getRowArray();
+        $product   = $db->table('products')->select('id, sku, name')->where('tenant_id', $tenantId)->where('id', $productId)->where('archived_at IS NULL', null, false)->get()->getRowArray();
+
+        if (! is_array($warehouse) || ! is_array($product)) {
+            return ['error' => 'Gudang atau produk tidak ditemukan.'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'update_min_stock',
+            'Draft Ubah Minimum Stok',
+            [
+                'Gudang: ' . $warehouse['name'] . ' (' . $warehouse['code'] . ')',
+                'Produk: ' . $product['name'] . ' (' . $product['sku'] . ')',
+                'Minimum Stok Baru: ' . $minStock,
+            ],
+            [
+                'warehouse_id' => $warehouseId,
+                'product_id'   => $productId,
+                'min_stock'    => (string) $minStock,
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk menerapkan perubahan.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareCreateProduct(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat menambahkan produk baru.'];
+        }
+
+        $name          = trim((string) ($args['name'] ?? ''));
+        $unitId        = (int) ($args['unit_id'] ?? 0);
+        $categoryId    = isset($args['category_id']) && (int) $args['category_id'] > 0 ? (int) $args['category_id'] : null;
+        $sku           = strtoupper(trim((string) ($args['sku'] ?? '')));
+        $purchasePrice = max(0, (float) ($args['purchase_price'] ?? 0));
+        $sellingPrice  = max(0, (float) ($args['selling_price'] ?? 0));
+        $minStock      = max(0, (float) ($args['default_min_stock'] ?? 0));
+
+        if ($name === '' || $unitId <= 0) {
+            return ['error' => 'Nama produk dan unit_id wajib diisi.'];
+        }
+
+        $productSvc = new ProductService();
+        if ($sku === '') {
+            $sku = $productSvc->suggestSku();
+        }
+
+        $db   = Database::connect();
+        $unit = $db->table('units')->select('id, name')->where('tenant_id', $tenantId)->where('id', $unitId)->where('archived_at IS NULL', null, false)->get()->getRowArray();
+        if (! is_array($unit)) {
+            return ['error' => 'Satuan tidak ditemukan.'];
+        }
+
+        $catName = '-';
+        if ($categoryId !== null) {
+            $cat = $db->table('categories')->select('id, name')->where('tenant_id', $tenantId)->where('id', $categoryId)->where('archived_at IS NULL', null, false)->get()->getRowArray();
+            if (! is_array($cat)) {
+                return ['error' => 'Kategori tidak ditemukan.'];
+            }
+            $catName = (string) $cat['name'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'create_product',
+            'Draft Produk Baru',
+            [
+                'Nama: ' . $name,
+                'SKU: ' . $sku,
+                'Satuan: ' . $unit['name'] . ' | Kategori: ' . $catName,
+                'Harga Beli: Rp ' . number_format($purchasePrice, 0, ',', '.') . ' | Harga Jual: Rp ' . number_format($sellingPrice, 0, ',', '.'),
+            ],
+            [
+                'name'              => $name,
+                'sku'               => $sku,
+                'unit_id'           => $unitId,
+                'category_id'       => $categoryId,
+                'purchase_price'    => (string) $purchasePrice,
+                'selling_price'     => (string) $sellingPrice,
+                'default_min_stock' => (string) $minStock,
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk membuat produk baru.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareUpdateProduct(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengubah data produk.'];
+        }
+
+        $productId = (int) ($args['product_id'] ?? 0);
+        $existing  = Database::connect()->table('products')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $productId)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($existing)) {
+            return ['error' => 'Produk tidak ditemukan.'];
+        }
+
+        $name          = isset($args['name']) ? trim((string) $args['name']) : (string) $existing['name'];
+        $sku           = isset($args['sku']) ? strtoupper(trim((string) $args['sku'])) : (string) $existing['sku'];
+        $barcode       = array_key_exists('barcode', $args) ? $args['barcode'] : $existing['barcode'];
+        $categoryId    = array_key_exists('category_id', $args) ? $args['category_id'] : $existing['category_id'];
+        $unitId        = isset($args['unit_id']) ? (int) $args['unit_id'] : (int) $existing['unit_id'];
+        $purchasePrice = isset($args['purchase_price']) ? max(0, (float) $args['purchase_price']) : (float) $existing['purchase_price'];
+        $sellingPrice  = isset($args['selling_price']) ? max(0, (float) $args['selling_price']) : (float) $existing['selling_price'];
+        $minStock      = isset($args['default_min_stock']) ? max(0, (float) $args['default_min_stock']) : (float) $existing['default_min_stock'];
+        $description   = array_key_exists('description', $args) ? $args['description'] : $existing['description'];
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'update_product',
+            'Draft Edit Produk: ' . $existing['name'],
+            [
+                'Nama: ' . $existing['name'] . ' → ' . $name,
+                'SKU: ' . $sku,
+                'Harga Beli: Rp ' . number_format($purchasePrice, 0, ',', '.') . ' | Harga Jual: Rp ' . number_format($sellingPrice, 0, ',', '.'),
+            ],
+            [
+                'id'                => $productId,
+                'name'              => $name,
+                'sku'               => $sku,
+                'barcode'           => $barcode,
+                'category_id'       => $categoryId,
+                'unit_id'           => $unitId,
+                'purchase_price'    => (string) $purchasePrice,
+                'selling_price'     => (string) $sellingPrice,
+                'default_min_stock' => (string) $minStock,
+                'description'       => $description,
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk memperbarui produk.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareCreateWarehouse(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat menambahkan gudang baru.'];
+        }
+
+        $name    = trim((string) ($args['name'] ?? ''));
+        $code    = strtoupper(trim((string) ($args['code'] ?? '')));
+        $address = trim((string) ($args['address'] ?? ''));
+        $phone   = trim((string) ($args['phone'] ?? ''));
+
+        if ($name === '') {
+            return ['error' => 'Nama gudang wajib diisi.'];
+        }
+
+        if ($code === '') {
+            $code = (new WarehouseService())->suggestCode();
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'create_warehouse',
+            'Draft Gudang Baru',
+            [
+                'Nama: ' . $name . ' (' . $code . ')',
+                'Alamat: ' . ($address !== '' ? $address : '-'),
+            ],
+            [
+                'name'    => $name,
+                'code'    => $code,
+                'address' => $address !== '' ? $address : null,
+                'phone'   => $phone !== '' ? $phone : null,
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk membuat gudang baru.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareUpdateWarehouse(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengubah data gudang.'];
+        }
+
+        $warehouseId = (int) ($args['warehouse_id'] ?? 0);
+        $existing    = Database::connect()->table('warehouses')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $warehouseId)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($existing)) {
+            return ['error' => 'Gudang tidak ditemukan.'];
+        }
+
+        $name     = isset($args['name']) ? trim((string) $args['name']) : (string) $existing['name'];
+        $code     = isset($args['code']) ? strtoupper(trim((string) $args['code'])) : (string) $existing['code'];
+        $address  = array_key_exists('address', $args) ? $args['address'] : $existing['address'];
+        $phone    = array_key_exists('phone', $args) ? $args['phone'] : $existing['phone'];
+        $isActive = isset($args['is_active']) ? (int) $args['is_active'] : (int) $existing['is_active'];
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'update_warehouse',
+            'Draft Edit Gudang: ' . $existing['name'],
+            [
+                'Nama: ' . $existing['name'] . ' → ' . $name,
+                'Kode: ' . $code . ' | Status: ' . ($isActive === 1 ? 'Aktif' : 'Nonaktif'),
+            ],
+            [
+                'id'        => $warehouseId,
+                'name'      => $name,
+                'code'      => $code,
+                'address'   => $address,
+                'phone'     => $phone,
+                'is_active' => (string) $isActive,
+            ]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk memperbarui gudang.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareCreateCategory(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat menambahkan kategori.'];
+        }
+
+        $name = trim((string) ($args['name'] ?? ''));
+        if ($name === '') {
+            return ['error' => 'Nama kategori wajib diisi.'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'create_category',
+            'Draft Kategori Baru',
+            ['Nama Kategori: ' . $name],
+            ['name' => $name]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareUpdateCategory(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengubah kategori.'];
+        }
+
+        $id       = (int) ($args['category_id'] ?? 0);
+        $name     = trim((string) ($args['name'] ?? ''));
+        $existing = Database::connect()->table('categories')->where('tenant_id', $tenantId)->where('id', $id)->get()->getRowArray();
+
+        if (! is_array($existing) || $name === '') {
+            return ['error' => 'Kategori tidak ditemukan atau nama kosong.'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'update_category',
+            'Draft Edit Kategori',
+            ['Nama: ' . $existing['name'] . ' → ' . $name],
+            ['id' => $id, 'name' => $name]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareCreateUnit(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat menambahkan satuan.'];
+        }
+
+        $name         = trim((string) ($args['name'] ?? ''));
+        $allowDecimal = ! empty($args['allow_decimal']) ? 1 : 0;
+        if ($name === '') {
+            return ['error' => 'Nama satuan wajib diisi.'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'create_unit',
+            'Draft Satuan Baru',
+            ['Nama Satuan: ' . $name . ' (' . ($allowDecimal ? 'Boleh desimal' : 'Bilangan bulat') . ')'],
+            ['name' => $name, 'allow_decimal' => $allowDecimal]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareUpdateUnit(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengubah satuan.'];
+        }
+
+        $id       = (int) ($args['unit_id'] ?? 0);
+        $name     = trim((string) ($args['name'] ?? ''));
+        $existing = Database::connect()->table('units')->where('tenant_id', $tenantId)->where('id', $id)->get()->getRowArray();
+
+        if (! is_array($existing) || $name === '') {
+            return ['error' => 'Satuan tidak ditemukan atau nama kosong.'];
+        }
+
+        $allowDecimal = array_key_exists('allow_decimal', $args)
+            ? (! empty($args['allow_decimal']) ? 1 : 0)
+            : (int) $existing['allow_decimal'];
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'update_unit',
+            'Draft Edit Satuan',
+            ['Nama: ' . $existing['name'] . ' → ' . $name],
+            ['id' => $id, 'name' => $name, 'allow_decimal' => $allowDecimal]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareArchiveRestore(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengarsipkan atau memulihkan master data.'];
+        }
+
+        $entityType = trim((string) ($args['entity_type'] ?? ''));
+        $action     = trim((string) ($args['action'] ?? ''));
+        $id         = (int) ($args['id'] ?? 0);
+
+        $tableMap = [
+            'product'   => 'products',
+            'warehouse' => 'warehouses',
+            'category'  => 'categories',
+            'unit'      => 'units',
+        ];
+        if (! isset($tableMap[$entityType]) || ! in_array($action, ['archive', 'restore'], true)) {
+            return ['error' => 'Parameter entity_type atau action tidak valid.'];
+        }
+
+        $row = Database::connect()->table($tableMap[$entityType])
+            ->select('id, name')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($row)) {
+            return ['error' => 'Data ' . $entityType . ' tidak ditemukan.'];
+        }
+
+        $verbLabel = $action === 'archive' ? 'Arsipkan' : 'Pulihkan';
+        $pending   = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'archive_restore_entity',
+            'Draft ' . $verbLabel . ' ' . ucfirst($entityType),
+            [$verbLabel . ': ' . $row['name'] . ' (ID: ' . $id . ')'],
+            [
+                'entity_type' => $entityType,
+                'action'      => $action,
+                'id'          => $id,
+                'label'       => (string) $row['name'],
+            ]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareReverseTransaction(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang berhak melakukan reversal transaksi.'];
+        }
+
+        $ref    = trim((string) ($args['reference_number'] ?? ''));
+        $reason = trim((string) ($args['reason_notes'] ?? ''));
+
+        if ($ref === '' || $reason === '') {
+            return ['error' => 'reference_number dan reason_notes wajib diisi.'];
+        }
+
+        $tx = Database::connect()->table('stock_transactions')
+            ->select('id, reference_number, type, transaction_date, status')
+            ->where('tenant_id', $tenantId)
+            ->where('reference_number', $ref)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($tx)) {
+            return ['error' => 'Transaksi dengan nomor referensi ' . $ref . ' tidak ditemukan.'];
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'reverse_transaction',
+            'Draft Reversal Transaksi: ' . $tx['reference_number'],
+            [
+                'No. Referensi: ' . $tx['reference_number'] . ' (' . $tx['type'] . ', ' . $tx['transaction_date'] . ')',
+                'Alasan Reversal: ' . $reason,
+            ],
+            [
+                'transaction_id'   => (int) $tx['id'],
+                'reference_number' => (string) $tx['reference_number'],
+                'reason_notes'     => $reason,
+            ]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+}

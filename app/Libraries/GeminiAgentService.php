@@ -1,0 +1,352 @@
+<?php
+
+namespace App\Libraries;
+
+use CodeIgniter\HTTP\CURLRequest;
+use Config\AiAgent;
+use Config\Services;
+use Throwable;
+
+/**
+ * Orkestrator AI Agentic berbasis Gemini API (Function Calling).
+ * Dirancang channel-agnostic agar dapat dipakai oleh Web UI maupun webhook Telegram.
+ */
+class GeminiAgentService
+{
+    private const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+    private AiAgent $config;
+    private AiToolRegistry $registry;
+    private ?CURLRequest $httpClient;
+
+    public function __construct(
+        ?AiAgent $config = null,
+        ?AiToolRegistry $registry = null,
+        ?CURLRequest $httpClient = null
+    ) {
+        $this->config     = $config ?? new AiAgent();
+        $this->registry   = $registry ?? new AiToolRegistry();
+        $this->httpClient = $httpClient;
+    }
+
+    public function isConfigured(): bool
+    {
+        return $this->config->isConfigured();
+    }
+
+    /**
+     * Jalankan percakapan agentic dengan Gemini + tool calling read-only.
+     *
+     * @param list<array{role: string, text: string}> $history
+     * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, pending_actions?: list<array<string, mixed>>}
+     */
+    public function chat(
+        int $userId,
+        int $tenantId,
+        string $userRole,
+        string $tenantName,
+        string $message,
+        array $history = [],
+        string $channel = 'web'
+    ): array {
+        $message = trim($message);
+        if ($message === '') {
+            return ['ok' => false, 'error' => 'Pesan tidak boleh kosong.'];
+        }
+
+        if (! $this->isConfigured()) {
+            return [
+                'ok'    => false,
+                'error' => 'API key Gemini belum dikonfigurasi. Isi GEMINI_API_KEY pada file .env terlebih dahulu.',
+            ];
+        }
+
+        $declarations   = $this->registry->getDeclarationsForUser($userId, $tenantId, $userRole);
+        $contents       = $this->buildInitialContents($history, $message);
+        $toolsUsed      = [];
+        $pendingActions = [];
+
+        try {
+            for ($round = 0; $round <= $this->config->maxToolRounds; $round++) {
+                $payload = [
+                    'systemInstruction' => [
+                        'parts' => [['text' => $this->buildSystemInstruction($tenantName, $userRole, $channel)]],
+                    ],
+                    'contents' => $contents,
+                    'generationConfig' => [
+                        'temperature' => 0.2,
+                    ],
+                ];
+
+                if ($declarations !== []) {
+                    $payload['tools'] = [['functionDeclarations' => $declarations]];
+                }
+
+                $response = $this->callGemini($payload);
+                if (! $response['ok']) {
+                    return ['ok' => false, 'error' => $response['error'] ?? 'Gagal menghubungi layanan Gemini.'];
+                }
+
+                $data      = $response['data'];
+                $candidate = $data['candidates'][0] ?? null;
+                $parts     = is_array($candidate['content']['parts'] ?? null) ? $candidate['content']['parts'] : [];
+
+                if ($parts === []) {
+                    return ['ok' => false, 'error' => 'Gemini tidak mengembalikan respons yang valid.'];
+                }
+
+                $functionCalls = [];
+                $textParts     = [];
+
+                foreach ($parts as $part) {
+                    if (isset($part['functionCall']) && is_array($part['functionCall'])) {
+                        $functionCalls[] = $part['functionCall'];
+                    } elseif (isset($part['text']) && is_string($part['text'])) {
+                        $textParts[] = $part['text'];
+                    }
+                }
+
+                if ($functionCalls === []) {
+                    $reply = trim(implode("\n", $textParts));
+                    if ($reply === '') {
+                        $reply = 'Maaf, saya tidak dapat menghasilkan jawaban dari data yang tersedia.';
+                    }
+
+                    return [
+                        'ok'              => true,
+                        'reply'           => $reply,
+                        'tools_used'      => array_values(array_unique($toolsUsed)),
+                        'pending_actions' => $pendingActions,
+                    ];
+                }
+
+                if ($round === $this->config->maxToolRounds) {
+                    return [
+                        'ok'         => false,
+                        'error'      => 'Batas langkah analisis tercapai. Silakan persempit pertanyaan Anda.',
+                        'tools_used' => array_values(array_unique($toolsUsed)),
+                    ];
+                }
+
+                // Tambahkan giliran model (berisi functionCall) dengan normalisasi args kosong {} agar tidak jadi [].
+                $normalizedParts = [];
+                foreach ($parts as $part) {
+                    if (isset($part['functionCall']) && is_array($part['functionCall'])) {
+                        $rawArgs = $part['functionCall']['args'] ?? [];
+                        $part['functionCall']['args'] = (is_array($rawArgs) && $rawArgs === [])
+                            ? new \stdClass()
+                            : $rawArgs;
+                    }
+                    $normalizedParts[] = $part;
+                }
+
+                $contents[] = [
+                    'role'  => 'model',
+                    'parts' => $normalizedParts,
+                ];
+
+                $responseParts = [];
+                foreach ($functionCalls as $call) {
+                    $name = (string) ($call['name'] ?? '');
+                    $args = is_array($call['args'] ?? null) ? $call['args'] : [];
+                    if ($name === '') {
+                        continue;
+                    }
+
+                    $toolsUsed[] = $name;
+                    $toolResult  = $this->registry->execute($name, $args, $userId, $tenantId, $userRole);
+                    if (isset($toolResult['pending_action']) && is_array($toolResult['pending_action'])) {
+                        $pendingActions[] = $toolResult['pending_action'];
+                    }
+
+                    $responseParts[] = [
+                        'functionResponse' => [
+                            'name'     => $name,
+                            'response' => ['result' => $toolResult],
+                        ],
+                    ];
+                }
+
+                $contents[] = [
+                    'role'  => 'user',
+                    'parts' => $responseParts,
+                ];
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'GeminiAgentService gagal: ' . $e->getMessage());
+
+            return ['ok' => false, 'error' => 'Terjadi gangguan saat memproses permintaan AI.'];
+        }
+
+        return ['ok' => false, 'error' => 'Permintaan tidak selesai diproses.'];
+    }
+
+    /**
+     * @param list<array{role: string, text: string}> $history
+     * @return list<array<string, mixed>>
+     */
+    private function buildInitialContents(array $history, string $message): array
+    {
+        $contents = [];
+        foreach (array_slice($history, -8) as $turn) {
+            $role = ($turn['role'] ?? '') === 'model' ? 'model' : 'user';
+            $text = trim((string) ($turn['text'] ?? ''));
+            if ($text !== '') {
+                $contents[] = [
+                    'role'  => $role,
+                    'parts' => [['text' => $text]],
+                ];
+            }
+        }
+
+        $contents[] = [
+            'role'  => 'user',
+            'parts' => [['text' => $message]],
+        ];
+
+        return $contents;
+    }
+
+    private function buildSystemInstruction(string $tenantName, string $userRole, string $channel): string
+    {
+        $today   = date('Y-m-d');
+        $channelNote = $channel === 'telegram'
+            ? 'Jawaban ditampilkan di chat Telegram: buat ringkas, rapi dengan poin seperlunya, tanpa tabel Markdown lebar.'
+            : 'Jawaban ditampilkan di panel asisten web Agenstok: buat ringkas, jelas, dan mudah dibaca.';
+
+        return <<<PROMPT
+Kamu adalah Asisten AI Agenstok untuk bisnis "{$tenantName}" (peran pengguna: {$userRole}, tanggal hari ini: {$today} WIB).
+Aturan ketat:
+1. Jawab selalu dalam Bahasa Indonesia yang ringkas, profesional, dan akurat.
+2. Kamu dapat melakukan pengecekan data sekaligus menyiapkan DRAFT perubahan data menggunakan tool `prepare_*` sesuai izin pengguna: transaksi stok (masuk/keluar/opname), reversal transaksi, ubah minimum stok, tambah/edit produk, tambah/edit gudang, tambah/edit kategori & satuan, serta arsip/pulihkan master data. Setiap perubahan data WAJIB melalui konfirmasi tombol oleh pengguna terlebih dahulu.
+3. Untuk manajemen akun user atau reset password, arahkan pengguna ke menu Pengguna di web.
+4. JANGAN pernah mengarang angka stok, ID produk, ID gudang, SKU, harga, atau nilai HPP. Selalu cari ID produk/gudang/satuan terlebih dahulu memakai tool baca sebelum memanggil tool `prepare_*`.
+5. {$channelNote}
+PROMPT;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{ok: bool, data?: array<string, mixed>, error?: string}
+     */
+    private function callGemini(array $payload): array
+    {
+        $url  = self::API_BASE . rawurlencode($this->config->geminiModel) . ':generateContent?key=' . rawurlencode($this->config->geminiApiKey);
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+
+        if ($json === false) {
+            return ['ok' => false, 'error' => 'Gagal menyusun payload JSON.'];
+        }
+
+        $raw = null;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $raw = $this->postJson($url, $json);
+            if ($raw === null) {
+                if ($attempt < 2) {
+                    sleep(1);
+                    continue;
+                }
+                return ['ok' => false, 'error' => 'Tidak dapat terhubung ke API Gemini.'];
+            }
+
+            if (in_array($raw['status'], [429, 503], true) && $attempt < 2) {
+                sleep(1);
+                continue;
+            }
+            break;
+        }
+
+        if ($raw === null) {
+            return ['ok' => false, 'error' => 'Tidak dapat terhubung ke API Gemini.'];
+        }
+
+        $decoded = json_decode($raw['body'], true);
+        if ($raw['status'] < 200 || $raw['status'] >= 300) {
+            $apiMsg = is_array($decoded) ? (string) ($decoded['error']['message'] ?? '') : '';
+            log_message('error', 'Gemini API error (' . $raw['status'] . '): ' . $apiMsg);
+
+            return [
+                'ok'    => false,
+                'error' => $apiMsg !== '' ? 'Gemini API error: ' . $apiMsg : 'Gemini API mengembalikan status ' . $raw['status'],
+            ];
+        }
+
+        if (! is_array($decoded)) {
+            return ['ok' => false, 'error' => 'Respons API Gemini tidak valid.'];
+        }
+
+        return ['ok' => true, 'data' => $decoded];
+    }
+
+    /**
+     * @return array{status: int, body: string}|null
+     */
+    private function postJson(string $url, string $jsonBody): ?array
+    {
+        $headers = [
+            'Content-Type' => 'application/json',
+            'Accept'       => 'application/json',
+        ];
+
+        if ($this->httpClient !== null) {
+            $response = $this->httpClient->request('POST', $url, [
+                'headers'     => $headers,
+                'body'        => $jsonBody,
+                'timeout'     => $this->config->timeoutSeconds,
+                'http_errors' => false,
+            ]);
+
+            return [
+                'status' => $response->getStatusCode(),
+                'body'   => (string) $response->getBody(),
+            ];
+        }
+
+        try {
+            $client   = Services::curlrequest(['timeout' => $this->config->timeoutSeconds], null, null, false);
+            $response = $client->request('POST', $url, [
+                'headers'     => $headers,
+                'body'        => $jsonBody,
+                'timeout'     => $this->config->timeoutSeconds,
+                'http_errors' => false,
+            ]);
+
+            return [
+                'status' => $response->getStatusCode(),
+                'body'   => (string) $response->getBody(),
+            ];
+        } catch (Throwable $e) {
+            return $this->streamPost($url, $jsonBody);
+        }
+    }
+
+    /**
+     * Fallback HTTP via stream wrapper bila curlrequest tidak tersedia.
+     *
+     * @return array{status: int, body: string}|null
+     */
+    private function streamPost(string $url, string $jsonBody): ?array
+    {
+        $context = stream_context_create([
+            'http' => [
+                'method'        => 'POST',
+                'header'        => "Content-Type: application/json\r\nAccept: application/json\r\n",
+                'content'       => $jsonBody,
+                'timeout'       => $this->config->timeoutSeconds,
+                'ignore_errors' => true,
+            ],
+        ]);
+
+        $body = @file_get_contents($url, false, $context);
+        if ($body === false) {
+            return null;
+        }
+
+        $status = 200;
+        if (isset($http_response_header[0]) && preg_match('/HTTP\/\S+\s+(\d+)/', $http_response_header[0], $m)) {
+            $status = (int) $m[1];
+        }
+
+        return ['status' => $status, 'body' => $body];
+    }
+}

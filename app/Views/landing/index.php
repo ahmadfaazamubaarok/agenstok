@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stokpedia — Banyak Gudang, Satu Kendali</title>
-    <meta name="description" content="Stokpedia adalah platform manajemen gudang dan inventori multi-owner: satu katalog terpusat, saldo stok terpisah per gudang, subdomain untuk setiap bisnis, dan ledger mutasi permanen.">
+    <title>Agenstok — Banyak Gudang, Satu Kendali</title>
+    <meta name="description" content="Agenstok adalah platform manajemen gudang dan inventori multi-owner: satu katalog terpusat, saldo stok terpisah per gudang, subdomain untuk setiap bisnis, dan ledger mutasi permanen.">
     <?= $this->include('partials/_pwa_head') ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,9 +15,9 @@
 <body class="landing-light">
 
 <header class="site-nav">
-    <a href="#beranda" class="site-brand" aria-label="Stokpedia — Beranda">
-        <img src="/assets/icons/logo-stokpedia.svg" alt="" width="30" height="30" aria-hidden="true">
-        <span class="site-brand-word">Stokpedia</span>
+    <a href="#beranda" class="site-brand" aria-label="Agenstok — Beranda">
+        <img src="/assets/icons/logo-agenstok.svg" alt="" width="30" height="30" aria-hidden="true">
+        <span class="site-brand-word">Agenstok</span>
     </a>
 
     <nav class="site-nav-links" aria-label="Navigasi utama">
@@ -41,7 +41,7 @@
                 <span class="hl">Satu</span> Kendali.
             </h1>
 
-            <div class="hero-stage" role="img" aria-label="Tiga tampilan aplikasi Stokpedia di ponsel: ringkasan dashboard, riwayat transaksi, dan inventori stok.">
+            <div class="hero-stage" role="img" aria-label="Tiga tampilan aplikasi Agenstok di ponsel: ringkasan dashboard, riwayat transaksi, dan inventori stok.">
                 <img class="hero-ellipse" src="/assets/img/landing/hero-ellipse.png" alt="" aria-hidden="true" width="1574" height="958">
                 <picture>
                     <source type="image/webp" srcset="/assets/img/landing/hero-phone-left.webp">
@@ -125,7 +125,7 @@
                     </div>
 
                     <div class="browser-urlbar">
-                        <span class="url-proto">https://</span><span class="url-highlight"><span class="url-word" id="urlWord">bisniskamu</span><img class="browser-cursor" id="urlCursor" src="/assets/img/landing/cursor.svg" alt="" aria-hidden="true"></span><span class="url-rest">.stokpedia.com</span>
+                        <span class="url-proto">https://</span><span class="url-highlight"><span class="url-word" id="urlWord">bisniskamu</span><img class="browser-cursor" id="urlCursor" src="/assets/img/landing/cursor.svg" alt="" aria-hidden="true"></span><span class="url-rest">.agenstok.com</span>
                     </div>
                 </div>
             </div>
@@ -169,7 +169,7 @@
                             </article>
                         </div>
 
-                        <div class="feature-dots" aria-label="Pilih fitur Stokpedia">
+                        <div class="feature-dots" aria-label="Pilih fitur Agenstok">
                             <button type="button" class="feature-dot is-active" aria-label="Dashboard Overview" aria-current="true" data-feature="0"></button>
                             <button type="button" class="feature-dot" aria-label="Inventori Stok" data-feature="1"></button>
                             <button type="button" class="feature-dot" aria-label="Transaksi Stok" data-feature="2"></button>
@@ -182,7 +182,7 @@
                         <div class="features-phones">
                             <picture>
                                 <source type="image/webp" srcset="/assets/img/landing/feature-dashboard.webp">
-                                <img class="feature-phone" src="/assets/img/landing/feature-dashboard.png" alt="Dashboard overview Stokpedia di ponsel" width="630" height="1284" data-rank="0" loading="lazy">
+                                <img class="feature-phone" src="/assets/img/landing/feature-dashboard.png" alt="Dashboard overview Agenstok di ponsel" width="630" height="1284" data-rank="0" loading="lazy">
                             </picture>
                             <picture>
                                 <source type="image/webp" srcset="/assets/img/landing/feature-inventori.webp">
@@ -239,11 +239,11 @@
         </div>
     </section>
 
-    <!-- Stokpedia di semua perangkat -->
+    <!-- Agenstok di semua perangkat -->
     <section id="perangkat" class="section section-devices">
         <div class="landing-container">
             <div class="devices-head">
-                <h2 class="section-title section-title--center">Stokpedia di semua perangkat.</h2>
+                <h2 class="section-title section-title--center">Agenstok di semua perangkat.</h2>
                 <p class="section-sub section-sub--center">Data yang sama, tampilan yang menyesuaikan. Kelola gudang dari laptop di kantor maupun ponsel saat mengecek stok di lapangan.</p>
             </div>
 
@@ -252,7 +252,7 @@
                     <picture>
                         <source type="image/webp" srcset="/assets/img/landing/showcase-phone.webp">
                         <img src="/assets/img/landing/showcase-phone.png"
-                             alt="Dashboard owner Stokpedia di layar ponsel."
+                             alt="Dashboard owner Agenstok di layar ponsel."
                              width="520" height="1049" loading="lazy">
                     </picture>
                 </div>
@@ -260,7 +260,7 @@
                     <picture>
                         <source type="image/webp" srcset="/assets/img/landing/showcase-laptop.webp">
                         <img src="/assets/img/landing/showcase-laptop.png"
-                             alt="Dashboard owner Stokpedia di layar laptop dengan menu inventori, transaksi, laporan, dan gudang."
+                             alt="Dashboard owner Agenstok di layar laptop dengan menu inventori, transaksi, laporan, dan gudang."
                              width="1600" height="849" loading="lazy">
                     </picture>
                 </div>
@@ -281,7 +281,7 @@
                             <span class="blog-cat">Ledger &amp; Audit</span>
                             <span>Panduan Inti</span>
                         </div>
-                        <h3>Mengapa Transaksi Stok di Stokpedia Tidak Bisa Dihapus?</h3>
+                        <h3>Mengapa Transaksi Stok di Agenstok Tidak Bisa Dihapus?</h3>
                         <p>Mengenal prinsip append-only ledger, penguncian baris FOR UPDATE untuk mencegah stok minus, serta cara mengoreksi salah input lewat Reversal.</p>
                     </div>
                     <button type="button" class="blog-read-btn" data-article="ledger">Baca Panduan</button>
@@ -333,9 +333,9 @@
     <div class="landing-container">
         <div class="footer-grid">
             <div class="footer-brand-col">
-                <a href="#beranda" class="site-brand" aria-label="Stokpedia">
-                    <img src="/assets/icons/logo-stokpedia.svg" alt="" width="30" height="30" aria-hidden="true">
-                    <span class="site-brand-word">Stokpedia</span>
+                <a href="#beranda" class="site-brand" aria-label="Agenstok">
+                    <img src="/assets/icons/logo-agenstok.svg" alt="" width="30" height="30" aria-hidden="true">
+                    <span class="site-brand-word">Agenstok</span>
                 </a>
                 <p>Platform SaaS manajemen gudang dan inventori multi-owner dengan katalog terpusat dan ledger stok permanen.</p>
             </div>
@@ -361,7 +361,7 @@
         </div>
 
         <div class="footer-bottom">
-            <div>&copy; <?= date('Y') ?> Stokpedia — SaaS Manajemen Gudang Multi-Owner</div>
+            <div>&copy; <?= date('Y') ?> Agenstok — SaaS Manajemen Gudang Multi-Owner</div>
             <div>Waktu sistem: UTC · Tampilan: Asia/Jakarta (WIB)</div>
         </div>
     </div>
@@ -388,8 +388,8 @@
     var articles = {
         ledger: {
             cat: 'Ledger & Audit',
-            title: 'Mengapa Transaksi Stok di Stokpedia Tidak Bisa Dihapus?',
-            html: '<p>Di Stokpedia, setiap perubahan stok dicatat sebagai baris permanen (<em>append-only</em>) pada tabel transaksi dan item ledger. Setiap baris menyimpan nilai <strong>qty_before</strong>, <strong>qty_change</strong>, dan <strong>qty_after</strong>.</p>' +
+            title: 'Mengapa Transaksi Stok di Agenstok Tidak Bisa Dihapus?',
+            html: '<p>Di Agenstok, setiap perubahan stok dicatat sebagai baris permanen (<em>append-only</em>) pada tabel transaksi dan item ledger. Setiap baris menyimpan nilai <strong>qty_before</strong>, <strong>qty_change</strong>, dan <strong>qty_after</strong>.</p>' +
                   '<ul><li><strong>Anti Stok Negatif:</strong> Saldo gudang dikunci dengan <code>SELECT ... FOR UPDATE</code> saat transaksi diposting sehingga permintaan paralel tidak pernah membuat stok menjadi minus.</li>' +
                   '<li><strong>Koreksi via Reversal:</strong> Jika Admin Gudang salah mencatat jumlah, Owner dapat membuat transaksi <code>Reversal</code> yang membalik mutasi lama sambil tetap menjaga jejak audit.</li>' +
                   '<li><strong>Penyesuaian Opname:</strong> Selisih stok fisik dicatat melalui tipe transaksi <code>Adjustment</code> dengan alasan yang terekam di Activity Log.</li></ul>'
@@ -407,7 +407,7 @@
         laporan: {
             cat: 'Laporan & Analitik CSV',
             title: '4 Laporan Wajib & Membaca Kartu Stok dari Ledger',
-            html: '<p>Stokpedia menyediakan empat laporan inti yang dapat difilter berdasarkan gudang, produk, dan rentang tanggal (waktu Indonesia Barat / WIB):</p>' +
+            html: '<p>Agenstok menyediakan empat laporan inti yang dapat difilter berdasarkan gudang, produk, dan rentang tanggal (waktu Indonesia Barat / WIB):</p>' +
                   '<ul><li><strong>Stok Saat Ini:</strong> Ringkasan saldo aktif per gudang atau matriks seluruh gudang.</li>' +
                   '<li><strong>Kartu Stok:</strong> Riwayat kronologis saldo awal, masuk, keluar, dan saldo akhir per produk di satu gudang langsung dari ledger.</li>' +
                   '<li><strong>Rekap Pergerakan:</strong> Total kuantitas masuk dan keluar per produk pada periode tertentu.</li>' +

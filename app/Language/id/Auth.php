@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'loginTitle'             => 'Masuk ke Stokpedia',
+    'loginTitle'             => 'Masuk ke Agenstok',
     'loginPageTitle'         => 'Masuk',
     'loginSubtitlePlatform'  => 'Masuk ke platform',
     'loginSubtitleTenant'    => 'Kelola gudang dan inventori Anda',
