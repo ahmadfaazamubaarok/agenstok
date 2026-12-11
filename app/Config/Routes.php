@@ -79,6 +79,14 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('users/(:segment)/reset-password', 'UserController::resetPassword/$1');
 
         $routes->post('inventory/min-stock', 'InventoryController::updateMinStock');
+
+        // Inbox Persetujuan agen (rapat pagi)
+        $routes->get('agent/inbox', 'AgentInboxController::index');
+        $routes->post('agent/run', 'AgentInboxController::run');
+        $routes->post('agent/proposals/(:segment)/approve', 'AgentInboxController::approve/$1');
+        $routes->post('agent/proposals/(:segment)/reject', 'AgentInboxController::reject/$1');
+        $routes->post('agent/proposals/(:segment)/dismiss', 'AgentInboxController::dismiss/$1');
+        $routes->post('purchase-orders/(:segment)/cancel', 'PurchaseOrderController::cancel/$1');
     });
 
     // Stock, Inventory, Reports & Transaction Routes (Owner + permitted Warehouse Admin)
@@ -104,6 +112,10 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('transactions/adjustment/new', 'TransactionController::postAdjustment', ['filter' => 'permission:stock.adjust']);
 
         $routes->post('transactions/(:segment)/reverse', 'TransactionController::reverse/$1', ['filter' => 'role:owner']);
+
+        $routes->get('purchase-orders', 'PurchaseOrderController::index', ['filter' => 'permission:stock.in']);
+        $routes->get('purchase-orders/(:segment)', 'PurchaseOrderController::show/$1', ['filter' => 'permission:stock.in']);
+        $routes->post('purchase-orders/(:segment)/receive', 'PurchaseOrderController::receive/$1', ['filter' => 'permission:stock.in']);
 
         $routes->get('api/warehouse-products', 'TransactionController::warehouseProducts', ['filter' => 'permission:stock.in,stock.out,stock.adjust,stock.view']);
         $routes->get('api/ai/sessions', 'AiAgentController::sessions');

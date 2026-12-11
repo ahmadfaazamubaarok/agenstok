@@ -38,7 +38,7 @@ class GeminiAgentService
      * Jalankan percakapan agentic dengan Gemini + tool calling read-only.
      *
      * @param list<array{role: string, text: string}> $history
-     * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, pending_actions?: list<array<string, mixed>>}
+     * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, steps?: list<array<string, mixed>>, pending_actions?: list<array<string, mixed>>}
      */
     public function chat(
         int $userId,
@@ -65,6 +65,7 @@ class GeminiAgentService
         $contents       = $this->buildInitialContents($history, $message);
         $toolsUsed      = [];
         $pendingActions = [];
+        $steps          = [];
 
         try {
             for ($round = 0; $round <= $this->config->maxToolRounds; $round++) {
@@ -116,6 +117,7 @@ class GeminiAgentService
                         'ok'              => true,
                         'reply'           => $reply,
                         'tools_used'      => array_values(array_unique($toolsUsed)),
+                        'steps'           => $steps,
                         'pending_actions' => $pendingActions,
                     ];
                 }
@@ -125,6 +127,7 @@ class GeminiAgentService
                         'ok'         => false,
                         'error'      => 'Batas langkah analisis tercapai. Silakan persempit pertanyaan Anda.',
                         'tools_used' => array_values(array_unique($toolsUsed)),
+                        'steps'      => $steps,
                     ];
                 }
 
@@ -158,6 +161,7 @@ class GeminiAgentService
                     if (isset($toolResult['pending_action']) && is_array($toolResult['pending_action'])) {
                         $pendingActions[] = $toolResult['pending_action'];
                     }
+                    $steps[] = $this->describeStep($round + 1, $name, $args, $toolResult);
 
                     $responseParts[] = [
                         'functionResponse' => [
@@ -179,6 +183,125 @@ class GeminiAgentService
         }
 
         return ['ok' => false, 'error' => 'Permintaan tidak selesai diproses.'];
+    }
+
+    private const TOOL_LABELS = [
+        'get_dashboard_summary'          => 'Membaca ringkasan dashboard',
+        'get_accessible_warehouses'      => 'Mengambil daftar gudang yang bisa diakses',
+        'check_stock_matrix'             => 'Mengecek stok di semua gudang',
+        'check_warehouse_stock'          => 'Mengecek stok satu gudang',
+        'search_products'                => 'Mencari produk',
+        'get_low_stock_report'           => 'Membaca laporan stok menipis',
+        'get_movement_summary'           => 'Merangkum pergerakan stok',
+        'get_stock_card'                 => 'Membaca kartu stok',
+        'list_recent_transactions'       => 'Mengambil transaksi terbaru',
+        'list_categories_and_units'      => 'Mengambil daftar kategori dan satuan',
+        'prepare_stock_transaction'      => 'Menyiapkan draft transaksi stok',
+        'get_restock_recommendations'    => 'Menghitung rekomendasi restock',
+        'prepare_restock_plan'           => 'Menyiapkan draft pesanan restock',
+        'prepare_update_min_stock'       => 'Menyiapkan draft ubah minimum stok',
+        'prepare_create_product'         => 'Menyiapkan draft produk baru',
+        'prepare_update_product'         => 'Menyiapkan draft ubah produk',
+        'prepare_create_warehouse'       => 'Menyiapkan draft gudang baru',
+        'prepare_update_warehouse'       => 'Menyiapkan draft ubah gudang',
+        'prepare_create_category'        => 'Menyiapkan draft kategori baru',
+        'prepare_update_category'        => 'Menyiapkan draft ubah kategori',
+        'prepare_create_unit'            => 'Menyiapkan draft satuan baru',
+        'prepare_update_unit'            => 'Menyiapkan draft ubah satuan',
+        'prepare_archive_restore_entity' => 'Menyiapkan draft arsip/pulihkan data',
+        'prepare_reverse_transaction'    => 'Menyiapkan draft reversal transaksi',
+    ];
+
+    /**
+     * Ringkasan satu langkah tool calling untuk ditampilkan ke pengguna (jejak agen).
+     *
+     * @param array<string, mixed> $args
+     * @param array<string, mixed> $result
+     * @return array{round: int, tool: string, label: string, args: list<string>, status: string, note: string, action_token?: string}
+     */
+    private function describeStep(int $round, string $tool, array $args, array $result): array
+    {
+        $argLines = [];
+        foreach ($args as $key => $value) {
+            if (count($argLines) >= 4) {
+                break;
+            }
+            if (is_array($value)) {
+                $text = count($value) . ' item';
+            } elseif (is_bool($value)) {
+                $text = $value ? 'ya' : 'tidak';
+            } elseif (is_scalar($value)) {
+                $text = (string) $value;
+            } else {
+                continue;
+            }
+            $text = mb_strlen($text) > 40 ? mb_substr($text, 0, 40) . '…' : $text;
+            if ($text !== '') {
+                $argLines[] = $key . ': ' . $text;
+            }
+        }
+
+        if (isset($result['error'])) {
+            $status = 'error';
+            $note   = (string) $result['error'];
+        } elseif (isset($result['pending_action'])) {
+            $status = 'draft';
+            $note   = 'Menunggu persetujuan Anda';
+        } else {
+            $status = 'ok';
+            $note   = '';
+        }
+
+        $step = [
+            'round'  => $round,
+            'tool'   => $tool,
+            'label'  => self::TOOL_LABELS[$tool] ?? $tool,
+            'args'   => $argLines,
+            'status' => $status,
+            'note'   => mb_strlen($note) > 160 ? mb_substr($note, 0, 160) . '…' : $note,
+        ];
+
+        // Hubungkan langkah draft dengan kartu persetujuannya, agar statusnya bisa diperbarui setelah dikonfirmasi.
+        $token = $result['pending_action']['token'] ?? null;
+        if ($status === 'draft' && is_string($token) && $token !== '') {
+            $step['action_token'] = $token;
+        }
+
+        return $step;
+    }
+
+    /**
+     * Minta Gemini menulis teks singkat tanpa tool (mis. ringkasan rapat pagi). Null bila gagal.
+     */
+    public function narrate(string $prompt): ?string
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        try {
+            $res = $this->callGemini([
+                'contents'         => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'generationConfig' => ['temperature' => 0.3, 'maxOutputTokens' => 300],
+            ]);
+        } catch (Throwable $e) {
+            log_message('error', 'GeminiAgentService::narrate gagal: ' . $e->getMessage());
+
+            return null;
+        }
+        if (! $res['ok']) {
+            return null;
+        }
+
+        $parts = $res['data']['candidates'][0]['content']['parts'] ?? [];
+        $text  = '';
+        foreach (is_array($parts) ? $parts : [] as $part) {
+            if (isset($part['text']) && is_string($part['text'])) {
+                $text .= $part['text'];
+            }
+        }
+
+        return trim($text) !== '' ? trim($text) : null;
     }
 
     /**
@@ -221,7 +344,8 @@ Aturan ketat:
 2. Kamu dapat melakukan pengecekan data sekaligus menyiapkan DRAFT perubahan data menggunakan tool `prepare_*` sesuai izin pengguna: transaksi stok (masuk/keluar/opname), reversal transaksi, ubah minimum stok, tambah/edit produk, tambah/edit gudang, tambah/edit kategori & satuan, serta arsip/pulihkan master data. Setiap perubahan data WAJIB melalui konfirmasi tombol oleh pengguna terlebih dahulu.
 3. Untuk manajemen akun user atau reset password, arahkan pengguna ke menu Pengguna di web.
 4. JANGAN pernah mengarang angka stok, ID produk, ID gudang, SKU, harga, atau nilai HPP. Selalu cari ID produk/gudang/satuan terlebih dahulu memakai tool baca sebelum memanggil tool `prepare_*`.
-5. {$channelNote}
+5. Untuk permintaan restock, isi ulang stok, belanja/pembelian barang, atau "berapa yang harus dibeli": panggil `get_restock_recommendations` terlebih dahulu, lalu (bila pengguna ingin restock) panggil `prepare_restock_plan` SATU KALI PER GUDANG dengan `recommended_qty` sebagai qty. Jangan memakai `prepare_stock_transaction` untuk restock dan jangan menebak jumlah. Jelaskan singkat dasar angkanya (sisa hari, rata-rata pemakaian) dan ingatkan bahwa jumlah bisa diubah di kartu sebelum disetujui. Menyetujui draft membuat Pesanan Pembelian (PO), BUKAN menambah stok; stok bertambah saat barang diterima di menu Pesanan.
+6. {$channelNote}
 PROMPT;
     }
 

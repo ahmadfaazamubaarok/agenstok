@@ -1,47 +1,216 @@
-# Agenstok — SaaS Manajemen Gudang & Inventori Multi-Tenant
+# Agenstok
 
-Agenstok adalah platform SaaS manajemen gudang dan inventori multi-tenant berbasis **CodeIgniter 4** dan **MySQL 8 (InnoDB)**. Setiap bisnis (tenant) berjalan di subdomain terisolasi dengan katalog produk terpusat, saldo stok independen per gudang, ledger transaksi append-only, serta kontrol akses granular untuk Admin Gudang.
+**Manajemen gudang & inventori multi-tenant dengan Asisten AI agentic yang bekerja bersama manusia.**
 
-## Stack Teknologi
-- **Backend**: PHP 8.3 (Apache), CodeIgniter v4.7.6
-- **Database**: MySQL 8.4 (InnoDB, `utf8mb4_unicode_ci`)
-- **Environment**: Docker Desktop (`compose.yaml`, `Dockerfile`)
-- **Testing**: PHPUnit 10.5 (`tests/feature/`)
+Agenstok membantu UMKM dan distributor mengelola stok di banyak gudang. Asisten AI (Google Gemini, *function calling*) tidak hanya menjawab pertanyaan: ia memecah perintah menjadi langkah kerja, memanggil *tool* untuk membaca data stok, lalu **menyiapkan draft perubahan data**. Draft itu baru disimpan setelah pengguna menekan **Konfirmasi** (*human-in-the-loop*).
 
-## Menjalankan di Lokal (Docker)
+---
 
-1. Pastikan **Docker Desktop** berjalan, lalu nyalakan stack:
+## Key Features
+
+- **Rapat pagi agen (proaktif).** Tanpa diperintah, agen memeriksa semua gudang setiap pagi (cron `php spark agen:rapat-pagi`) dan menaruh usulan di **Inbox Agen** di dashboard: produk yang perlu restock, transaksi keluar yang janggal (jauh di atas kebiasaan atau di luar jam kerja), dan stok yang tidak bergerak 30 hari. Usulan tersimpan permanen sampai diputuskan, tidak dibuat ganda, dan otomatis ditutup bila sudah tidak relevan.
+- **Alur restock yang realistis: Usulan → Pesanan → Terima barang.** Menyetujui usulan restock hanya membuat **Pesanan Pembelian (PO)**; stok baru bertambah saat gudang menerima barang (bisa sebagian). Barang yang sudah dipesan tidak diusulkan lagi. Owner memutuskan pembelian, Admin Gudang mengonfirmasi barang yang datang.
+- **Pratinjau dampak sebelum menyetujui.** Setiap usulan restock menampilkan stok sebelum → sesudah, cukup untuk berapa hari, dan total biaya; ikut berubah saat jumlah atau pilihan produk diubah.
+- **Asisten AI agentic (Gemini *function calling*).** 24 *tool*: 11 *tool* baca (cek stok per gudang, stok menipis, kartu stok, pergerakan stok, transaksi terbaru, rekomendasi restock, dan lainnya) dan 13 *tool* `prepare_*` untuk menyiapkan draft perubahan data. Agen menjalankan hingga 5 putaran pemanggilan *tool* secara berurutan untuk satu perintah.
+- **Rekomendasi restock berbasis data.** Agen menghitung rata-rata barang keluar per hari, perkiraan sisa hari sebelum stok habis, dan jumlah yang perlu dibeli (dikurangi barang yang sudah dipesan) beserta estimasi biayanya.
+- **Gerbang persetujuan (*human-in-the-loop*).** Setiap perubahan data dari AI muncul sebagai kartu draft yang harus disetujui. Draft chat memakai token sekali pakai yang kedaluwarsa dalam 5 menit, terikat ke pengguna dan tenant, dan izin pengguna dicek ulang saat aksi dieksekusi.
+- **Jejak langkah agen.** Panel AI menampilkan setiap *tool* yang dipanggil agen beserta argumennya dan statusnya (berhasil, ditolak, atau draft yang menunggu persetujuan). Jejak ini juga tersimpan di riwayat percakapan.
+- **Multi-tenant berbasis subdomain.** Setiap bisnis berjalan di subdomain terisolasi (`namabisnis.domain.com`).
+- **Ledger stok *append-only*.** Saldo stok per gudang, transaksi masuk/keluar/penyesuaian, dan reversal tanpa menghapus riwayat.
+- **Hak akses granular.** Peran Owner dan Admin Gudang, izin per fitur, dan akses per gudang. Hak akses yang sama berlaku untuk AI.
+- **Laporan.** Stok, stok menipis, pergerakan stok, dan kartu stok (ekspor PDF).
+- **PWA**, sehingga bisa dipasang di ponsel atau desktop.
+
+## Tech Stack
+
+| Komponen | Versi |
+|---|---|
+| PHP (Apache) | 8.3 |
+| CodeIgniter | 4.7 |
+| MySQL (InnoDB, `utf8mb4`) | 8.4 |
+| Google Gemini API (*function calling*) | `gemini-3.5-flash-lite` (bisa diganti lewat `.env`) |
+| Dompdf | 3.1 |
+| PHPUnit | 10.5 |
+| Docker & Docker Compose | lingkungan pengembangan |
+| Frontend | HTML, CSS, JavaScript murni (tanpa *framework*) |
+
+## System Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (sudah termasuk Docker Compose)
+- Port **5000** (aplikasi) dan **3307** (MySQL) dalam keadaan kosong
+- API key Gemini dari [Google AI Studio](https://aistudio.google.com/apikey) untuk fitur Asisten AI
+
+PHP, Composer, dan MySQL tidak perlu dipasang di komputer karena semuanya berjalan di dalam container.
+
+## Environment Variables
+
+Salin `env` menjadi `.env`, lalu isi variabel berikut:
+
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `CI_ENVIRONMENT` | Ya | `development` untuk lokal, `production` untuk server |
+| `database.default.hostname` | Ya | `db` (nama service MySQL di Docker) |
+| `database.default.database` | Ya | `stoq` |
+| `database.default.username` | Ya | `stoq` |
+| `database.default.password` | Ya | Sama dengan `MYSQL_PASSWORD` di `compose.yaml` |
+| `database.default.DBDriver` | Ya | `MySQLi` |
+| `tenant.baseDomain` | Ya | Domain utama, mis. `localhost` |
+| `tenant.appHost` | Ya | Host panel platform, mis. `app.localhost` |
+| `SUPERADMIN_EMAIL` | Ya | Email akun Super Admin pertama |
+| `SUPERADMIN_PASSWORD` | Ya | Password akun Super Admin pertama |
+| `SUPERADMIN_NAME` | Tidak | Nama Super Admin (bawaan: `Super Admin`) |
+| `GEMINI_API_KEY` | Untuk AI | API key Google Gemini |
+| `GEMINI_MODEL` | Tidak | Nama model Gemini (bawaan: `gemini-3.5-flash-lite`) |
+| `GEMINI_MAX_TOOL_ROUNDS` | Tidak | Batas putaran *tool calling* per perintah, 1–10 (bawaan: 5) |
+| `GEMINI_TIMEOUT` | Tidak | Timeout panggilan API dalam detik, 5–60 (bawaan: 25) |
+| `GOOGLE_CLIENT_ID` | Tidak | Untuk login dengan Google |
+| `GOOGLE_CLIENT_SECRET` | Tidak | Untuk login dengan Google |
+| `GOOGLE_REDIRECT_URI` | Tidak | Untuk login dengan Google |
+
+Contoh `.env` untuk lokal:
+
+```ini
+CI_ENVIRONMENT = development
+
+database.default.hostname = db
+database.default.database = stoq
+database.default.username = stoq
+database.default.password = stoq_dev_password
+database.default.DBDriver = MySQLi
+
+tenant.baseDomain = localhost
+tenant.appHost = app.localhost
+
+SUPERADMIN_EMAIL = admin@example.test
+SUPERADMIN_PASSWORD = ganti_password_ini
+
+GEMINI_API_KEY = isi_api_key_anda
+```
+
+Jangan pernah meng-*commit* file `.env`.
+
+## Getting Started
+
+Jalankan semua perintah dari folder proyek.
+
+1. **Nyalakan container** (pertama kali butuh beberapa menit):
    ```bash
    docker compose up -d --build
    ```
-2. Salin `env` ke `.env` (jika belum ada) dan lengkapi kredensial database, `tenant.baseDomain`, `tenant.appHost`, serta `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD`.
-3. Jalankan migrasi & seeder:
+2. **Pasang dependency PHP:**
+   ```bash
+   docker compose exec app composer install
+   ```
+3. **Buat tabel database:**
    ```bash
    docker compose exec app php spark migrate
+   ```
+4. **Buat akun Super Admin** (dari `SUPERADMIN_EMAIL` dan `SUPERADMIN_PASSWORD`):
+   ```bash
    docker compose exec app php spark db:seed SuperAdminSeeder
-   # Opsional (khusus development): isi data demo tenant budi & sarah
+   ```
+5. **Isi data demo** (khusus pengembangan, jangan di produksi):
+   ```bash
    docker compose exec app php spark db:seed DemoSeeder
    ```
-4. Akses di browser:
-   - **Landing Page**: `http://localhost:5000/`
-   - **Super Admin (Platform)**: `http://app.localhost:5000/login` (kredensial dari `.env`)
-   - **Demo Tenant Budi** (setelah `DemoSeeder`): `http://budi.localhost:5000/login`
-     - Owner: `owner@budi.test` / `DemoPass123!`
-     - Admin Gudang Cabang: `admin@budi.test` / `DemoPass123!`
-   - **Demo Tenant Sarah**: `http://sarah.localhost:5000/login` (`owner@sarah.test` / `DemoPass123!`)
+   Data demo sudah berisi riwayat transaksi 30 hari, satu transaksi janggal, satu pesanan yang menunggu barang, dan hasil rapat agen. Untuk database yang sudah berisi data demo lama, jalankan `docker compose exec app php spark db:seed AgentDemoSeeder`.
+6. **Buka di browser:**
+   - Landing page: `http://localhost:5000/`
+   - Panel Super Admin: `http://app.localhost:5000/login`
+   - Tenant demo: `http://budi.localhost:5000/login`
 
-## Menjalankan Pengujian
+**Rapat pagi agen** bisa dijalankan kapan saja dari tombol **Jalankan rapat agen** di dashboard, atau dari terminal:
+
+```bash
+docker compose exec app php spark agen:rapat-pagi
+```
+
+Subdomain `*.localhost` otomatis mengarah ke komputer sendiri di Chrome, Edge, dan Firefox, jadi tidak perlu mengubah file `hosts`.
+
+**Menjalankan test:**
 
 ```bash
 docker compose exec app php vendor/bin/phpunit --no-coverage
 ```
 
+**Mematikan container** (data database tetap tersimpan):
+
+```bash
+docker compose down
+```
+
+## Usage Example
+
+### A. Agen bekerja tanpa diperintah (Inbox Agen)
+
+1. Login ke `http://budi.localhost:5000/login` sebagai Owner. Kotak **Usulan agen hari ini** di dashboard sudah berisi temuan rapat pagi, misalnya:
+   - *Restock 1 produk di Gudang Pusat* — Kopi Arabika habis dalam 5,7 hari
+   - *Stok keluar janggal: Kopi Arabika 15 kg* — 5,8× rata-rata harian, dicatat pukul 23.10 WIB
+   - *Kopi Robusta tidak bergerak 30 hari* — modal tertahan Rp 1.500.000
+2. Pada kartu restock, centang produk dan ubah jumlah bila perlu; pratinjau stok dan total biaya ikut berubah. Klik **Buat pesanan**. Stok **belum** berubah.
+3. Buka menu **Pesanan**, pilih pesanan tadi, isi jumlah yang benar-benar datang, lalu klik **Terima barang & tambah stok**. Stok masuk tercatat dengan No. Referensi nomor pesanan.
+4. Klik **Jalankan rapat agen** lagi: produk yang sudah dipesan tidak diusulkan ulang.
+
+### B. Memberi perintah lewat Asisten AI
+
+1. Login ke `http://budi.localhost:5000/login` sebagai Owner.
+2. Klik tombol **Asisten AI**, lalu ketik perintah, misalnya:
+
+   > Kopi Arabika Gayo masuk 20 kg ke Gudang Pusat dari supplier CV Kopi Nusantara.
+
+3. Agen bekerja dan menampilkan jejak langkahnya:
+
+   ```
+   Langkah agen: 3 aksi · 1 draft menunggu persetujuan
+   1. ✓ Mencari produk                          search_products       search: Kopi Arabika
+   2. ✓ Mengambil daftar gudang yang bisa diakses get_accessible_warehouses
+   3. ⏸ Menyiapkan draft transaksi stok          prepare_stock_transaction  type: in · warehouse_id: 1 · items: 1 item
+         Menunggu persetujuan Anda
+   ```
+
+4. Kartu draft muncul berisi ringkasan transaksi. Periksa isinya, lalu klik **Konfirmasi & Simpan** untuk menyimpan, atau **Batal** untuk membatalkan. Tidak ada data yang berubah sebelum Anda mengonfirmasi.
+
+Contoh perintah lain:
+
+- "Produk apa saja yang stoknya menipis di semua gudang?"
+- "Tampilkan kartu stok Gula Aren Organik bulan ini."
+- "Ubah minimum stok Box Kemasan 250gr di Gudang Cabang Selatan jadi 100."
+- "Batalkan transaksi terakhir karena salah input." (khusus Owner)
+
+## Demo Credentials
+
+Tersedia setelah menjalankan `DemoSeeder`. Semua data demo bersifat **fiktif**.
+
+| Peran | URL | Email | Password |
+|---|---|---|---|
+| Owner (Toko Budi Jaya) | `http://budi.localhost:5000/login` | `owner@budi.test` | `DemoPass123!` |
+| Admin Gudang Cabang | `http://budi.localhost:5000/login` | `admin@budi.test` | `DemoPass123!` |
+| Owner (CV Sarah Distribusi) | `http://sarah.localhost:5000/login` | `owner@sarah.test` | `DemoPass123!` |
+| Super Admin | `http://app.localhost:5000/login` | dari `SUPERADMIN_EMAIL` | dari `SUPERADMIN_PASSWORD` |
+
+Login sebagai Admin Gudang untuk melihat bahwa AI mengikuti hak akses: *tool* yang tidak diizinkan akan ditolak dan tercatat di jejak agen. Admin Gudang Cabang juga bisa menerima pesanan **PO** yang menunggu barang di Gudang Cabang Selatan (menu **Pesanan**).
+
+## License & Acknowledgments
+
+Proyek ini dirilis dengan lisensi **MIT**. Lihat [LICENSE](LICENSE).
+
+Terima kasih kepada proyek dan layanan berikut:
+
+- [CodeIgniter 4](https://codeigniter.com/) — framework PHP (MIT)
+- [Dompdf](https://github.com/dompdf/dompdf) — pembuat PDF laporan (LGPL-2.1)
+- [Google Gemini API](https://ai.google.dev/) — model AI dan *function calling*
+- [PHPUnit](https://phpunit.de/) (BSD-3-Clause), [Faker](https://fakerphp.org/) (MIT), [vfsStream](https://github.com/bovigo/vfsStream) (BSD-3-Clause) — pengujian
+- [MySQL](https://www.mysql.com/) dan [Docker](https://www.docker.com/) — basis data dan lingkungan pengembangan
+
+---
+
 ## Checklist Deploy Produksi
 
-- [ ] **Wildcard DNS**: Arahkan `domainanda.com`, `app.domainanda.com`, dan `*.domainanda.com` ke server aplikasi.
-- [ ] **Wildcard SSL/TLS**: Pasang sertifikat wildcard `*.domainanda.com` + `domainanda.com`, dan paksa HTTPS di web server/reverse proxy.
-- [ ] **Document Root**: Pastikan web server mengarah ke direktori `public/`. Verifikasi bahwa `/.env`, `/app/`, `/writable/`, `/vendor/`, dan `/docs/` mengembalikan `404` atau `403`.
-- [ ] **Environment Produksi**: Set `CI_ENVIRONMENT = production`, `tenant.baseDomain`, `tenant.appHost`, dan kredensial `SUPERADMIN_*` yang kuat di `.env`.
-- [ ] **Cookie & HTTPS**: `App::$forceGlobalSecureRequests` dan `Cookie::$secure` otomatis aktif saat `CI_ENVIRONMENT = production`; `Cookie::$domain` tetap kosong (host-only per subdomain).
-- [ ] **Migrasi & Seeder**: Jalankan `php spark migrate` dan `php spark db:seed SuperAdminSeeder` (JANGAN jalankan `DemoSeeder` di produksi).
-- [ ] **Backup Database Harian**: Jadwalkan `mysqldump --single-transaction --routines --triggers` terkompresi harian ke penyimpanan di luar server aplikasi dengan retensi rotasi (mis. 7 harian, 4 mingguan).
+- [ ] **Wildcard DNS**: arahkan `domainanda.com`, `app.domainanda.com`, dan `*.domainanda.com` ke server aplikasi.
+- [ ] **Wildcard SSL/TLS**: pasang sertifikat `*.domainanda.com` + `domainanda.com`, dan paksa HTTPS.
+- [ ] **Document root** mengarah ke folder `public/`. Pastikan `/.env`, `/app/`, `/writable/`, dan `/vendor/` mengembalikan `403` atau `404`.
+- [ ] **`.env` produksi**: `CI_ENVIRONMENT = production`, `tenant.baseDomain`, `tenant.appHost`, `GEMINI_API_KEY`, dan kredensial `SUPERADMIN_*` yang kuat.
+- [ ] **Cookie & HTTPS**: `App::$forceGlobalSecureRequests` dan `Cookie::$secure` otomatis aktif saat `production`; `Cookie::$domain` tetap kosong (*host-only* per subdomain).
+- [ ] **Migrasi & seeder**: jalankan `php spark migrate` dan `php spark db:seed SuperAdminSeeder`. **Jangan** jalankan `DemoSeeder` di produksi.
+- [ ] **Cron rapat pagi agen**: jadwalkan setiap pukul 06.00 WIB, contoh `0 6 * * * cd /path/ke/agenstok && php spark agen:rapat-pagi >> writable/logs/agen.log 2>&1` (di Hostinger: hPanel → Advanced → Cron Jobs).
+- [ ] **Backup database harian**: `mysqldump --single-transaction --routines --triggers`, dikompresi dan disimpan di luar server aplikasi dengan rotasi (mis. 7 harian, 4 mingguan).

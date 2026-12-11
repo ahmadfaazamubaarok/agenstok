@@ -18,7 +18,13 @@ class DashboardController extends BaseController
         $dashService = new TenantDashboardService();
         $dash        = $dashService->getDashboard($userId);
 
+        $tenantId  = (int) \App\Libraries\TenantContext::id();
+        $proposals = new \App\Libraries\AgentProposalService();
+
         return view('dashboard/index', [
+            'agentPending'        => $isOwner ? $proposals->listPending($tenantId, 3) : [],
+            'agentPendingCount'   => $isOwner ? $proposals->countPending($tenantId) : 0,
+            'agentLastRun'        => $isOwner ? (new \App\Libraries\AgentBriefingService(null, false))->lastRun($tenantId) : null,
             'title'               => 'Dashboard',
             'dash'                => $dash,
             'quest'               => $isOwner ? $dashService->getOnboardingQuest() : null,

@@ -152,7 +152,10 @@ class AiAgentController extends BaseController
                 $tenantId,
                 'model',
                 (string) ($result['reply'] ?? ''),
-                ['tools_used' => $result['tools_used'] ?? []]
+                [
+                    'tools_used' => $result['tools_used'] ?? [],
+                    'steps'      => $result['steps'] ?? [],
+                ]
             );
             $updatedSession = $historySvc->findSessionByUuid($userId, $tenantId, (string) $session['uuid']);
         } else {
@@ -166,6 +169,7 @@ class AiAgentController extends BaseController
             'reply'           => $result['reply'] ?? null,
             'error'           => $result['error'] ?? null,
             'tools_used'      => $result['tools_used'] ?? [],
+            'steps'           => $result['steps'] ?? [],
             'pending_actions' => $result['pending_actions'] ?? [],
             'session'         => [
                 'uuid'       => $updatedSession['uuid'] ?? $session['uuid'],
@@ -202,22 +206,41 @@ class AiAgentController extends BaseController
             ]);
         }
 
-        $result = (new AiActionService())->resolve($userId, $tenantId, $token, $decision);
+        $itemOverrides = isset($payload['items']) && is_array($payload['items']) ? array_values($payload['items']) : null;
+
+        $result = (new AiActionService())->resolve($userId, $tenantId, $token, $decision, $itemOverrides);
         $status = ($result['ok'] ?? false) ? 200 : 400;
 
-        if (($result['ok'] ?? false) && $sessionUuid !== '' && ! empty($result['message'])) {
+        $isOk = (bool) ($result['ok'] ?? false);
+        if ($decision === 'cancel') {
+            $stepStatus = 'cancelled';
+            $stepNote   = 'Dibatalkan oleh Anda';
+        } elseif ($isOk) {
+            $stepStatus = 'confirmed';
+            $stepNote   = 'Disetujui dan dijalankan: ' . (string) ($result['message'] ?? '');
+        } else {
+            $stepStatus = 'error';
+            $stepNote   = 'Gagal dijalankan: ' . (string) ($result['error'] ?? '');
+        }
+
+        if ($sessionUuid !== '') {
             $historySvc = new AiChatHistoryService();
             $session    = $historySvc->findSessionByUuid($userId, $tenantId, $sessionUuid);
             if ($session !== null) {
-                $historySvc->appendMessage((int) $session['id'], $tenantId, 'model', (string) $result['message']);
+                $historySvc->updateStepStatus((int) $session['id'], $tenantId, $token, $stepStatus, $stepNote);
+                if ($isOk && ! empty($result['message'])) {
+                    $historySvc->appendMessage((int) $session['id'], $tenantId, 'model', (string) $result['message']);
+                }
             }
         }
 
         return $this->response->setStatusCode($status)->setJSON([
-            'ok'        => (bool) ($result['ok'] ?? false),
-            'message'   => $result['message'] ?? null,
-            'error'     => $result['error'] ?? null,
-            'csrf_hash' => csrf_hash(),
+            'ok'          => $isOk,
+            'message'     => $result['message'] ?? null,
+            'error'       => $result['error'] ?? null,
+            'step_status' => $stepStatus,
+            'step_note'   => $stepNote,
+            'csrf_hash'   => csrf_hash(),
         ]);
     }
 

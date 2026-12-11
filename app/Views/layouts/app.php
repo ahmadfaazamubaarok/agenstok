@@ -46,6 +46,28 @@ if ($isSuperAdmin) {
 } else {
     $permSvc = new \App\Libraries\PermissionService();
     $uid     = (int) session()->get('auth_user_id');
+    $tid     = (int) \App\Libraries\TenantContext::id();
+
+    if ($role === \App\Enums\UserRole::OWNER) {
+        $navItems[] = [
+            'url'        => '/agent/inbox',
+            'label'      => 'Inbox Agen',
+            'shortLabel' => 'Agen',
+            'active'     => str_starts_with($path, 'agent'),
+            'badge'      => (new \App\Libraries\AgentProposalService())->countPending($tid),
+            'icon'       => '<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z" />',
+        ];
+    }
+    if ($permSvc->hasPermission($uid, \App\Enums\PermissionKey::STOCK_IN)) {
+        $navItems[] = [
+            'url'        => '/purchase-orders',
+            'label'      => 'Pesanan',
+            'shortLabel' => 'Pesanan',
+            'active'     => str_starts_with($path, 'purchase-orders'),
+            'badge'      => (new \App\Libraries\PurchaseOrderService($permSvc))->countOpen($uid, $tid),
+            'icon'       => '<path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />',
+        ];
+    }
 
     if ($permSvc->hasPermission($uid, \App\Enums\PermissionKey::STOCK_VIEW)) {
         $navItems[] = [
@@ -163,6 +185,9 @@ $navItems[] = [
                         <?= $item['icon'] ?>
                     </svg>
                     <span><?= esc($item['label']) ?></span>
+                    <?php if (! empty($item['badge'])): ?>
+                        <span class="app-nav-badge" aria-label="<?= esc((string) $item['badge']) ?> menunggu"><?= esc((string) $item['badge']) ?></span>
+                    <?php endif; ?>
                 </a>
             <?php endforeach; ?>
         </nav>
@@ -255,6 +280,7 @@ $navItems[] = [
                         <?= $item['icon'] ?>
                     </svg>
                     <span class="stoq-bottom-nav-label"><?= esc($item['shortLabel']) ?></span>
+                    <?php if (! empty($item['badge'])): ?><span class="stoq-bottom-nav-badge" aria-hidden="true"><?= esc((string) $item['badge']) ?></span><?php endif; ?>
                 </a>
             <?php endforeach; ?>
         </div>
