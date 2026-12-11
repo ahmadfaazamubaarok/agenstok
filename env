@@ -11,6 +11,36 @@
 #--------------------------------------------------------------------
 
 #--------------------------------------------------------------------
+# AGENSTOK — PENGATURAN WAJIB
+#
+# Nilai di bawah ini sudah aktif dan cocok untuk Docker lokal
+# (compose.yaml). Salin file ini menjadi `.env`, lalu GANTI
+# SUPERADMIN_PASSWORD sebelum menjalankan SuperAdminSeeder.
+# Untuk produksi, sesuaikan semua nilai dan pakai password kuat.
+#--------------------------------------------------------------------
+
+CI_ENVIRONMENT = development
+
+# Koneksi database (sama dengan service `db` di compose.yaml)
+database.default.hostname = db
+database.default.database = stoq
+database.default.username = stoq
+database.default.password = stoq_dev_password
+database.default.DBDriver = MySQLi
+
+# Domain utama dan host panel platform (Super Admin)
+tenant.baseDomain = localhost
+tenant.appHost = app.localhost
+
+# Akun Super Admin pertama (dibuat oleh SuperAdminSeeder)
+SUPERADMIN_EMAIL = admin@example.test
+SUPERADMIN_PASSWORD = GantiPasswordIni123!
+SUPERADMIN_NAME = Super Admin
+
+# Asisten AI dan rapat agen: isi API key dari https://aistudio.google.com/apikey
+# lalu hapus tanda '#' pada baris GEMINI_API_KEY di bagian AI AGENT di bawah.
+
+#--------------------------------------------------------------------
 # ENVIRONMENT
 #--------------------------------------------------------------------
 
