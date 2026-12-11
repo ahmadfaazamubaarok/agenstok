@@ -75,6 +75,32 @@ class AiToolRegistry
             ];
 
             $declarations[] = [
+                'name'        => 'get_restock_recommendations',
+                'description' => 'Hitung rekomendasi restock (jumlah yang perlu dibeli) per produk per gudang berdasarkan rata-rata barang keluar harian, perkiraan sisa hari sebelum stok habis, stok minimum, dan estimasi biaya beli. Gunakan ini SEBELUM menyiapkan draft restock agar jumlahnya berdasar data.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID gudang (opsional, kosongkan untuk semua gudang yang bisa diakses).',
+                        ],
+                        'lookback_days' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'Jumlah hari riwayat pemakaian yang dianalisis (7-180, default 30).',
+                        ],
+                        'cover_days' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'Stok ditargetkan cukup untuk berapa hari ke depan (1-90, default 14).',
+                        ],
+                        'only_needed' => [
+                            'type'        => 'BOOLEAN',
+                            'description' => 'Hanya tampilkan produk yang perlu restock (default true).',
+                        ],
+                    ],
+                ],
+            ];
+
+            $declarations[] = [
                 'name'        => 'check_warehouse_stock',
                 'description' => 'Cek daftar stok barang di satu gudang tertentu berdasarkan warehouse_id.',
                 'parameters'  => [
@@ -263,6 +289,49 @@ class AiToolRegistry
                         ],
                     ],
                     'required' => ['type', 'warehouse_id', 'items'],
+                ],
+            ];
+        }
+
+        if ($canStockIn) {
+            $declarations[] = [
+                'name'        => 'prepare_restock_plan',
+                'description' => 'Siapkan SATU draft Pesanan Pembelian (PO) restock berisi banyak produk untuk satu gudang. Setelah disetujui, PO berstatus Dipesan; stok BARU bertambah saat gudang menerima barang. Pengguna dapat mencentang produk dan mengubah jumlah sebelum menyetujui. Jumlah harus diambil dari get_restock_recommendations. Buat satu draft per gudang.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'warehouse_id' => [
+                            'type'        => 'INTEGER',
+                            'description' => 'ID numerik gudang yang akan diisi ulang.',
+                        ],
+                        'notes' => [
+                            'type'        => 'STRING',
+                            'description' => 'Catatan transaksi (opsional), mis. nama supplier.',
+                        ],
+                        'items' => [
+                            'type'        => 'ARRAY',
+                            'description' => 'Daftar produk yang direkomendasikan untuk di-restock.',
+                            'items'       => [
+                                'type'       => 'OBJECT',
+                                'properties' => [
+                                    'product_id' => [
+                                        'type'        => 'INTEGER',
+                                        'description' => 'ID numerik produk.',
+                                    ],
+                                    'qty' => [
+                                        'type'        => 'NUMBER',
+                                        'description' => 'Jumlah yang direkomendasikan untuk dibeli (> 0).',
+                                    ],
+                                    'reason' => [
+                                        'type'        => 'STRING',
+                                        'description' => 'Alasan singkat, mis. "habis dalam 2 hari".',
+                                    ],
+                                ],
+                                'required' => ['product_id', 'qty'],
+                            ],
+                        ],
+                    ],
+                    'required' => ['warehouse_id', 'items'],
                 ],
             ];
         }
@@ -494,6 +563,8 @@ class AiToolRegistry
             'get_stock_card'                 => $this->execStockCard($args, $userId, $tenantId),
             'list_recent_transactions'       => $this->execRecentTransactions($args, $userId, $tenantId),
             'list_categories_and_units'      => $this->execCategoriesAndUnits($userRole),
+            'get_restock_recommendations'    => $this->execRestockRecommendations($args, $userId, $tenantId),
+            'prepare_restock_plan'           => $this->execPrepareRestockPlan($args, $userId, $tenantId),
             'prepare_stock_transaction'      => $this->execPrepareStockTransaction($args, $userId, $tenantId),
             'prepare_update_min_stock'       => $this->execPrepareUpdateMinStock($args, $userId, $tenantId, $userRole),
             'prepare_create_product'         => $this->execPrepareCreateProduct($args, $userId, $tenantId, $userRole),
@@ -760,6 +831,155 @@ class AiToolRegistry
         ], (new UnitService())->list('active'));
 
         return ['categories' => $categories, 'units' => $units];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execRestockRecommendations(array $args, int $userId, int $tenantId): array
+    {
+        if (! $this->permissions->hasPermission($userId, 'stock.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin stock.view'];
+        }
+
+        $warehouseId = isset($args['warehouse_id']) && (int) $args['warehouse_id'] > 0 ? (int) $args['warehouse_id'] : null;
+        $res         = (new RestockService($this->permissions))->recommend(
+            $userId,
+            $tenantId,
+            $warehouseId,
+            (int) ($args['lookback_days'] ?? RestockService::DEFAULT_LOOKBACK_DAYS),
+            (int) ($args['cover_days'] ?? RestockService::DEFAULT_COVER_DAYS),
+            ! isset($args['only_needed']) || (bool) $args['only_needed']
+        );
+
+        if (! $res['ok']) {
+            return ['error' => $res['error'] ?? 'Gagal menghitung rekomendasi restock.'];
+        }
+
+        unset($res['ok']);
+        $res['count']       = count($res['items'] ?? []);
+        $res['instruction'] = 'Jelaskan dasar perhitungan singkat (urgensi, sisa hari, rata-rata pemakaian, barang yang sudah dipesan/on_order_qty). Bila pengguna ingin restock, panggil prepare_restock_plan satu kali per gudang dengan recommended_qty sebagai qty.';
+
+        return $res;
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareRestockPlan(array $args, int $userId, int $tenantId): array
+    {
+        $warehouseId = (int) ($args['warehouse_id'] ?? 0);
+        $rawItems    = is_array($args['items'] ?? null) ? $args['items'] : [];
+        $notes       = trim((string) ($args['notes'] ?? ''));
+
+        if (! $this->permissions->hasPermission($userId, 'stock.in', $tenantId)) {
+            return ['error' => 'Anda tidak memiliki izin untuk mencatat stok masuk.'];
+        }
+        if (! $this->permissions->hasWarehouseAccess($userId, $warehouseId, $tenantId)) {
+            return ['error' => 'Anda tidak memiliki akses ke gudang tersebut.'];
+        }
+        if ($rawItems === []) {
+            return ['error' => 'Daftar produk restock tidak boleh kosong.'];
+        }
+
+        $db        = Database::connect();
+        $warehouse = $db->table('warehouses')
+            ->select('id, code, name')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $warehouseId)
+            ->where('archived_at IS NULL', null, false)
+            ->get()
+            ->getRowArray();
+        if (! is_array($warehouse)) {
+            return ['error' => 'Gudang tidak ditemukan atau sudah diarsipkan.'];
+        }
+
+        $productIds = array_values(array_unique(array_filter(array_map(
+            static fn ($it): int => (int) ($it['product_id'] ?? 0),
+            $rawItems
+        ))));
+        if ($productIds === []) {
+            return ['error' => 'product_id tidak valid.'];
+        }
+
+        $rows = $db->table('products p')
+            ->select('p.id, p.sku, p.name, p.purchase_price, u.name AS unit_name, u.allow_decimal, COALESCE(ws.quantity, 0) AS current_qty', false)
+            ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
+            ->join('warehouse_stocks ws', 'ws.tenant_id = p.tenant_id AND ws.product_id = p.id AND ws.warehouse_id = ' . (int) $warehouseId, 'left')
+            ->where('p.tenant_id', $tenantId)
+            ->where('p.archived_at IS NULL', null, false)
+            ->whereIn('p.id', $productIds)
+            ->get()
+            ->getResultArray();
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[(int) $row['id']] = $row;
+        }
+
+        $editable = [];
+        $seen     = [];
+        foreach ($rawItems as $it) {
+            $pid = (int) ($it['product_id'] ?? 0);
+            if (! isset($byId[$pid])) {
+                return ['error' => 'Produk ID ' . $pid . ' tidak ditemukan atau diarsipkan.'];
+            }
+            if (isset($seen[$pid])) {
+                continue;
+            }
+            $seen[$pid] = true;
+
+            $prod         = $byId[$pid];
+            $allowDecimal = (int) $prod['allow_decimal'] === 1;
+            $qty          = (float) ($it['qty'] ?? 0);
+            $qty          = $allowDecimal ? round($qty, 2) : (float) ceil($qty - 1e-9);
+            if ($qty <= 0) {
+                return ['error' => 'Jumlah restock harus lebih dari 0 untuk ' . $prod['name'] . '.'];
+            }
+
+            $editable[] = [
+                'product_id'     => $pid,
+                'sku'            => (string) $prod['sku'],
+                'name'           => (string) $prod['name'],
+                'unit_name'      => (string) $prod['unit_name'],
+                'allow_decimal'  => $allowDecimal,
+                'current_qty'    => (float) $prod['current_qty'],
+                'qty'            => $qty,
+                'purchase_price' => (float) ($prod['purchase_price'] ?? 0),
+                'reason'         => mb_substr(trim((string) ($it['reason'] ?? '')), 0, 120),
+            ];
+        }
+
+        $totalCost    = array_sum(array_map(static fn (array $e): float => $e['qty'] * $e['purchase_price'], $editable));
+        $summaryLines = [
+            'Gudang: ' . $warehouse['name'] . ' (' . $warehouse['code'] . ')',
+            count($editable) . ' produk · estimasi biaya Rp ' . number_format($totalCost, 0, ',', '.'),
+        ];
+        if ($notes !== '') {
+            $summaryLines[] = 'Catatan: ' . $notes;
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'restock_plan',
+            'Draft Pesanan Restock',
+            $summaryLines,
+            [
+                'warehouse_id' => $warehouseId,
+                'items'        => $editable,
+                'notes'        => $notes,
+                'source'       => 'chat',
+            ],
+            ['editable_items' => $editable]
+        );
+
+        return [
+            'status'         => 'pending_confirmation',
+            'pending_action' => $pending,
+            'instruction'    => 'Sampaikan bahwa draft pesanan siap. Pengguna bisa mencentang produk dan mengubah jumlah di kartu. Jelaskan bahwa menyetujui berarti membuat pesanan pembelian; stok baru bertambah saat barang diterima di menu Pesanan.',
+        ];
     }
 
     /**

@@ -95,6 +95,8 @@ class AiChatHistoryService
             ->get()
             ->getResultArray();
 
+        $expiredBefore = gmdate('Y-m-d H:i:s', time() - AiActionService::TTL_SECONDS);
+
         foreach ($rows as &$row) {
             $meta = null;
             if (! empty($row['meta_json'])) {
@@ -103,11 +105,77 @@ class AiChatHistoryService
                     $meta = $decoded;
                 }
             }
+
+            if (is_array($meta['steps'] ?? null)) {
+                $isOld = (string) $row['created_at'] < $expiredBefore;
+                foreach ($meta['steps'] as &$step) {
+                    // Draft yang tidak pernah diputuskan dan sudah lewat masa berlakunya.
+                    if ($isOld && ($step['status'] ?? '') === 'draft') {
+                        $step['status'] = 'expired';
+                        $step['note']   = 'Draft kedaluwarsa, tidak dikonfirmasi dalam 5 menit.';
+                    }
+                    // Token persetujuan tidak dibutuhkan lagi saat riwayat dibuka ulang.
+                    unset($step['action_token']);
+                }
+                unset($step);
+            }
+
             $row['meta'] = $meta;
             unset($row['meta_json']);
         }
+        unset($row);
 
         return $rows;
+    }
+
+    /**
+     * Perbarui status langkah draft pada jejak agen setelah pengguna mengonfirmasi atau membatalkan.
+     */
+    public function updateStepStatus(int $sessionId, int $tenantId, string $actionToken, string $status, string $note): bool
+    {
+        if ($actionToken === '') {
+            return false;
+        }
+
+        $db   = Database::connect();
+        $rows = $db->table('ai_chat_messages')
+            ->select('id, meta_json')
+            ->where('tenant_id', $tenantId)
+            ->where('session_id', $sessionId)
+            ->where('role', 'model')
+            ->like('meta_json', $actionToken)
+            ->orderBy('id', 'DESC')
+            ->limit(5)
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $row) {
+            $meta = json_decode((string) $row['meta_json'], true);
+            if (! is_array($meta) || ! is_array($meta['steps'] ?? null)) {
+                continue;
+            }
+
+            $changed = false;
+            foreach ($meta['steps'] as &$step) {
+                if (($step['action_token'] ?? '') === $actionToken) {
+                    $step['status'] = $status;
+                    $step['note']   = mb_strlen($note) > 160 ? mb_substr($note, 0, 160) . '…' : $note;
+                    unset($step['action_token']);
+                    $changed = true;
+                }
+            }
+            unset($step);
+
+            if ($changed) {
+                $db->table('ai_chat_messages')
+                    ->where('id', (int) $row['id'])
+                    ->update(['meta_json' => json_encode($meta, JSON_UNESCAPED_UNICODE)]);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

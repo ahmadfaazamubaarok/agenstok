@@ -168,6 +168,104 @@ final class AiAgentTest extends CIUnitTestCase
         $this->assertTrue($result['ok']);
         $this->assertStringContainsString('Gudang Utama', (string) ($result['reply'] ?? ''));
         $this->assertSame(['get_accessible_warehouses'], $result['tools_used']);
+
+        // Jejak agen: satu langkah tool calling yang berhasil, dengan label yang bisa dibaca pengguna.
+        $this->assertCount(1, $result['steps']);
+        $step = $result['steps'][0];
+        $this->assertSame(1, $step['round']);
+        $this->assertSame('get_accessible_warehouses', $step['tool']);
+        $this->assertSame('ok', $step['status']);
+        $this->assertSame('Mengambil daftar gudang yang bisa diakses', $step['label']);
+    }
+
+    public function testStepsTraceMarksDraftAndDeniedTools(): void
+    {
+        $cfg               = new AiAgent();
+        $cfg->geminiApiKey = 'fake-test-key';
+
+        $makeResponse = static function (array $parts): Response {
+            $resp = new Response(Services::app());
+            $resp->setStatusCode(200);
+            $resp->setBody((string) json_encode([
+                'candidates' => [['content' => ['role' => 'model', 'parts' => $parts]]],
+            ]));
+
+            return $resp;
+        };
+
+        $resp1 = $makeResponse([
+            ['functionCall' => [
+                'name' => 'prepare_create_category',
+                'args' => ['name' => 'Minuman Dingin'],
+            ]],
+            ['functionCall' => [
+                'name' => 'get_low_stock_report',
+                'args' => new \stdClass(),
+            ]],
+        ]);
+        $resp2 = $makeResponse([['text' => 'Draft kategori siap, silakan konfirmasi.']]);
+
+        $mockHttp = $this->createMock(CURLRequest::class);
+        $mockHttp->method('request')->willReturnOnConsecutiveCalls($resp1, $resp2);
+
+        // Admin gudang: kedua tool ditolak (bukan Owner, tanpa izin report.view)
+        // dan alasannya ikut tercatat di jejak agen.
+        $agent  = new GeminiAgentService($cfg, new AiToolRegistry(), $mockHttp);
+        $result = $agent->chat($this->adminId, $this->tenantId, UserRole::WAREHOUSE_ADMIN, 'Toko Agenstok', 'Tambah kategori dan cek stok menipis');
+
+        $this->assertTrue($result['ok']);
+        $this->assertCount(2, $result['steps']);
+        $this->assertSame('error', $result['steps'][0]['status']);
+        $this->assertSame('error', $result['steps'][1]['status']);
+        $this->assertNotSame('', $result['steps'][1]['note']);
+
+        // Owner: prepare_create_category menghasilkan draft yang menunggu persetujuan.
+        $mockHttp2 = $this->createMock(CURLRequest::class);
+        $mockHttp2->method('request')->willReturnOnConsecutiveCalls(
+            $makeResponse([['functionCall' => ['name' => 'prepare_create_category', 'args' => ['name' => 'Minuman Dingin']]]]),
+            $makeResponse([['text' => 'Draft kategori siap, silakan konfirmasi.']])
+        );
+        $ownerAgent  = new GeminiAgentService($cfg, new AiToolRegistry(), $mockHttp2);
+        $ownerResult = $ownerAgent->chat($this->ownerId, $this->tenantId, UserRole::OWNER, 'Toko Agenstok', 'Tambah kategori Minuman Dingin');
+
+        $this->assertTrue($ownerResult['ok']);
+        $this->assertSame('draft', $ownerResult['steps'][0]['status']);
+        $this->assertSame(['name: Minuman Dingin'], $ownerResult['steps'][0]['args']);
+        $this->assertCount(1, $ownerResult['pending_actions']);
+    }
+
+    public function testTraceStepStatusUpdatesAfterDecisionAndExpires(): void
+    {
+        $history = new AiChatHistoryService();
+        $session = $history->createSession($this->ownerId, $this->tenantId, 'web');
+        $sid     = (int) $session['id'];
+
+        $tokenA = str_repeat('a', 32);
+        $tokenB = str_repeat('b', 32);
+        $history->appendMessage($sid, $this->tenantId, 'model', 'Draft siap.', [
+            'steps' => [
+                ['round' => 1, 'tool' => 'prepare_stock_transaction', 'label' => 'Draft A', 'args' => [], 'status' => 'draft', 'note' => 'Menunggu persetujuan Anda', 'action_token' => $tokenA],
+                ['round' => 1, 'tool' => 'prepare_stock_transaction', 'label' => 'Draft B', 'args' => [], 'status' => 'draft', 'note' => 'Menunggu persetujuan Anda', 'action_token' => $tokenB],
+            ],
+        ]);
+
+        // Konfirmasi draft A: hanya langkah A yang berubah.
+        $this->assertTrue($history->updateStepStatus($sid, $this->tenantId, $tokenA, 'confirmed', 'Disetujui dan dijalankan'));
+        $this->assertFalse($history->updateStepStatus($sid, $this->tenantId, str_repeat('c', 32), 'confirmed', 'x'));
+
+        $steps = $history->getMessages($sid, $this->tenantId)[0]['meta']['steps'];
+        $this->assertSame('confirmed', $steps[0]['status']);
+        $this->assertSame('draft', $steps[1]['status']);
+        $this->assertArrayNotHasKey('action_token', $steps[1], 'Token tidak boleh ikut terkirim saat riwayat dibuka ulang.');
+
+        // Draft B yang tidak pernah diputuskan ditandai kedaluwarsa setelah lewat 5 menit.
+        $this->db->table('ai_chat_messages')
+            ->where('session_id', $sid)
+            ->update(['created_at' => gmdate('Y-m-d H:i:s', time() - AiActionService::TTL_SECONDS - 60)]);
+
+        $steps = $history->getMessages($sid, $this->tenantId)[0]['meta']['steps'];
+        $this->assertSame('confirmed', $steps[0]['status']);
+        $this->assertSame('expired', $steps[1]['status']);
     }
 
     public function testPrepareAndConfirmStockTransactionUpdatesStock(): void

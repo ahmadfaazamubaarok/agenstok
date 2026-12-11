@@ -11,7 +11,7 @@ use Config\Services;
  */
 class AiActionService
 {
-    private const TTL_SECONDS = 300; // 5 menit
+    public const TTL_SECONDS = 300; // 5 menit
 
     private CacheInterface $cache;
 
@@ -25,6 +25,7 @@ class AiActionService
      *
      * @param array<string, mixed> $payload
      * @param list<string>         $summaryLines
+     * @param array<string, mixed> $display Data tambahan untuk kartu persetujuan (mis. editable_items).
      * @return array<string, mixed>
      */
     public function createPending(
@@ -33,7 +34,8 @@ class AiActionService
         string $actionType,
         string $title,
         array $summaryLines,
-        array $payload
+        array $payload,
+        array $display = []
     ): array {
         $token = bin2hex(random_bytes(16));
         $key   = $this->cacheKey($tenantId, $userId, $token);
@@ -51,7 +53,7 @@ class AiActionService
 
         $this->cache->save($key, $record, self::TTL_SECONDS);
 
-        return [
+        return $display + [
             'token'         => $token,
             'action_type'   => $actionType,
             'title'         => $title,
@@ -63,9 +65,10 @@ class AiActionService
     /**
      * Eksekusi atau batalkan draft aksi berdasarkan token.
      *
+     * @param list<array<string, mixed>>|null $itemOverrides Pilihan & jumlah hasil suntingan pengguna (khusus restock_plan).
      * @return array{ok: bool, message?: string, error?: string, data?: array<string, mixed>}
      */
-    public function resolve(int $userId, int $tenantId, string $token, string $decision): array
+    public function resolve(int $userId, int $tenantId, string $token, string $decision, ?array $itemOverrides = null): array
     {
         $token = trim($token);
         if ($token === '' || ! preg_match('/^[a-f0-9]{32}$/', $token)) {
@@ -102,6 +105,7 @@ class AiActionService
             'update_unit'            => $this->executeUpdateUnit($userId, $payload),
             'archive_restore_entity' => $this->executeArchiveRestore($userId, $payload),
             'reverse_transaction'    => $this->executeReverseTransaction($userId, $tenantId, $payload),
+            'restock_plan'           => $this->executeRestockPlan($userId, $tenantId, $payload, $itemOverrides),
             default                  => ['ok' => false, 'error' => 'Jenis aksi tidak dikenal.'],
         };
     }
@@ -324,6 +328,100 @@ class AiActionService
         }
 
         return ['ok' => true, 'message' => 'Transaksi ' . $ref . ' berhasil di-reversal.'];
+    }
+
+    /**
+     * Rencana restock yang disetujui menjadi Pesanan Pembelian (PO) berstatus "Dipesan".
+     * Stok belum berubah: stok baru bertambah saat gudang menerima barang dari PO.
+     * Pengguna boleh menghapus produk dan mengubah jumlah, tetapi tidak boleh menambah produk di luar draft.
+     *
+     * @param array<string, mixed>                 $payload
+     * @param list<array<string, mixed>>|null      $overrides
+     * @return array{ok: bool, message?: string, error?: string, data?: array<string, mixed>}
+     */
+    private function executeRestockPlan(int $userId, int $tenantId, array $payload, ?array $overrides): array
+    {
+        $applied = self::applyRestockOverrides(is_array($payload['items'] ?? null) ? $payload['items'] : [], $overrides);
+        if (! $applied['ok']) {
+            return ['ok' => false, 'error' => $applied['error']];
+        }
+
+        $res = (new PurchaseOrderService())->create($userId, $tenantId, (int) ($payload['warehouse_id'] ?? 0), $applied['items'], [
+            'source' => (string) ($payload['source'] ?? 'chat'),
+            'notes'  => trim((string) ($payload['notes'] ?? '')) ?: 'Dibuat dari rekomendasi Asisten AI',
+        ]);
+        if (! ($res['ok'] ?? false)) {
+            return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Gagal membuat pesanan.')];
+        }
+
+        return [
+            'ok'      => true,
+            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . ', estimasi Rp ' . number_format((float) $res['total'], 0, ',', '.') . '). Stok bertambah saat barang diterima di gudang.',
+            'data'    => $res,
+        ];
+    }
+
+    /**
+     * Terapkan pilihan & jumlah hasil suntingan pengguna pada daftar item draft restock.
+     *
+     * @param list<array<string, mixed>>      $draftList
+     * @param list<array<string, mixed>>|null $overrides
+     * @return array{ok: bool, error?: string, items?: list<array<string, mixed>>, detail?: string}
+     */
+    public static function applyRestockOverrides(array $draftList, ?array $overrides): array
+    {
+        $draftItems = [];
+        foreach ($draftList as $item) {
+            $draftItems[(int) $item['product_id']] = $item;
+        }
+
+        if ($overrides === null) {
+            $overrides = array_map(static fn (array $i): array => ['product_id' => $i['product_id'], 'qty' => $i['qty']], array_values($draftItems));
+        }
+
+        $items  = [];
+        $edited = 0;
+        foreach ($overrides as $override) {
+            if (! is_array($override)) {
+                continue;
+            }
+            $pid = (int) ($override['product_id'] ?? 0);
+            if (! isset($draftItems[$pid])) {
+                return ['ok' => false, 'error' => 'Produk yang dipilih tidak ada di draft restock.'];
+            }
+            $draft = $draftItems[$pid];
+            $raw   = $override['qty'] ?? null;
+            if (! is_numeric($raw)) {
+                return ['ok' => false, 'error' => 'Jumlah untuk ' . $draft['name'] . ' tidak valid.'];
+            }
+            $qty = (float) $raw;
+            if ($qty <= 0 || $qty > 1000000000) {
+                return ['ok' => false, 'error' => 'Jumlah untuk ' . $draft['name'] . ' harus lebih dari 0.'];
+            }
+            if (empty($draft['allow_decimal']) && floor($qty) != $qty) {
+                return ['ok' => false, 'error' => 'Satuan ' . $draft['unit_name'] . ' untuk ' . $draft['name'] . ' tidak boleh desimal.'];
+            }
+            if (abs($qty - (float) $draft['qty']) > 1e-9) {
+                $edited++;
+            }
+            $items[$pid] = [
+                'product_id' => $pid,
+                'qty'        => $qty,
+                'unit_price' => $draft['purchase_price'] ?? null,
+                'reason'     => $draft['reason'] ?? null,
+            ];
+        }
+
+        if ($items === []) {
+            return ['ok' => false, 'error' => 'Pilih minimal satu produk untuk dipesan.'];
+        }
+
+        $detail = count($items) . ' dari ' . count($draftItems) . ' produk';
+        if ($edited > 0) {
+            $detail .= ', ' . $edited . ' jumlah diubah pengguna';
+        }
+
+        return ['ok' => true, 'items' => array_values($items), 'detail' => $detail];
     }
 
     /**

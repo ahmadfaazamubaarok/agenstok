@@ -1,0 +1,122 @@
+<?= $this->extend('layouts/app') ?>
+
+<?= $this->section('content') ?>
+<?php
+$fmtQty = static fn (float $n): string => rtrim(rtrim(number_format($n, 3, ',', '.'), '0'), ',');
+$badge  = match ($po['status']) {
+    'received'  => 'badge-active',
+    'cancelled' => 'badge-suspended',
+    default     => 'badge-inactive',
+};
+$sourceLabel = match ($po['source']) {
+    'agent' => 'Usulan rapat pagi agen',
+    'chat'  => 'Asisten AI',
+    default => 'Manual',
+};
+?>
+<div class="page-header">
+    <div>
+        <h1 class="page-title mono"><?= esc($po['po_no']) ?></h1>
+        <div style="color:var(--color-ink-muted);font-size:14px;margin-top:4px;">
+            Pesanan pembelian · <?= esc($po['warehouse_name']) ?>
+        </div>
+    </div>
+    <a href="/purchase-orders" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+</div>
+
+<div class="detail-grid">
+    <div class="card">
+        <h2 style="margin:0 0 var(--space-md);font-size:18px;">Informasi Pesanan</h2>
+        <div class="dl-row"><span class="dl-label">Status</span><span class="dl-value"><span class="badge <?= $badge ?>"><?= esc($po['status_label']) ?></span></span></div>
+        <div class="dl-row"><span class="dl-label">Gudang tujuan</span><span class="dl-value"><?= esc($po['warehouse_name']) ?> (<?= esc($po['warehouse_code']) ?>)</span></div>
+        <div class="dl-row"><span class="dl-label">Sumber</span><span class="dl-value"><?= esc($sourceLabel) ?></span></div>
+        <div class="dl-row"><span class="dl-label">Dibuat</span><span class="dl-value"><?= esc(format_wib($po['created_at'])) ?> · <?= esc((string) ($po['creator_name'] ?? '-')) ?></span></div>
+        <?php if (! empty($po['received_at'])): ?>
+            <div class="dl-row"><span class="dl-label">Diterima lengkap</span><span class="dl-value"><?= esc(format_wib($po['received_at'])) ?></span></div>
+        <?php endif; ?>
+        <div class="dl-row"><span class="dl-label">Estimasi biaya</span><span class="dl-value">Rp <?= esc(number_format((float) $po['total_estimate'], 0, ',', '.')) ?></span></div>
+        <?php if (! empty($po['notes'])): ?>
+            <div class="dl-row"><span class="dl-label">Catatan</span><span class="dl-value" style="white-space:pre-line;"><?= esc($po['notes']) ?></span></div>
+        <?php endif; ?>
+        <?php if (in_array($po['status'], ['received', 'partial'], true)): ?>
+            <div class="dl-row">
+                <span class="dl-label">Stok masuk</span>
+                <span class="dl-value">Tercatat di menu Transaksi dengan No. Referensi <span class="mono"><?= esc($po['po_no']) ?></span></span>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div class="card">
+        <h2 style="margin:0 0 var(--space-md);font-size:18px;">
+            <?= $canReceive ? 'Terima Barang' : 'Daftar Barang' ?>
+        </h2>
+        <?php if ($canReceive): ?>
+            <p style="margin:0 0 var(--space-md);color:var(--color-ink-muted);font-size:14px;">
+                Isi jumlah barang yang benar-benar datang. Boleh kurang dari pesanan; sisanya tetap tercatat sebagai belum diterima.
+            </p>
+            <form method="post" action="/purchase-orders/<?= esc($po['uuid']) ?>/receive">
+                <?= csrf_field() ?>
+        <?php endif; ?>
+
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Produk</th>
+                        <th style="text-align:right;">Dipesan</th>
+                        <th style="text-align:right;">Diterima</th>
+                        <?php if ($canReceive): ?><th style="text-align:right;">Terima sekarang</th><?php endif; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($po['items'] as $item): ?>
+                        <tr>
+                            <td>
+                                <div><?= esc($item['product_name']) ?> <span class="mono" style="color:var(--color-ink-muted);">(<?= esc($item['sku']) ?>)</span></div>
+                                <?php if (! empty($item['reason'])): ?>
+                                    <div style="font-size:12px;color:var(--color-ink-muted);"><?= esc($item['reason']) ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;"><?= esc($fmtQty($item['ordered_qty'])) ?> <?= esc($item['unit_name']) ?></td>
+                            <td style="text-align:right;white-space:nowrap;"><?= esc($fmtQty($item['received_qty'])) ?> <?= esc($item['unit_name']) ?></td>
+                            <?php if ($canReceive): ?>
+                                <td style="text-align:right;">
+                                    <?php if ($item['remaining_qty'] > 0): ?>
+                                        <input type="number"
+                                               class="form-input stoq-po-qty"
+                                               name="received[<?= esc((string) $item['product_id']) ?>]"
+                                               value="<?= esc((string) old('received.' . $item['product_id'], rtrim(rtrim(number_format($item['remaining_qty'], 3, '.', ''), '0'), '.'))) ?>"
+                                               min="0"
+                                               max="<?= esc((string) $item['remaining_qty']) ?>"
+                                               step="<?= $item['allow_decimal'] ? '0.001' : '1' ?>"
+                                               aria-label="Jumlah <?= esc($item['product_name']) ?> yang diterima">
+                                    <?php else: ?>
+                                        <span class="badge badge-active">Lengkap</span>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <?php if ($canReceive): ?>
+                <div class="form-group" style="margin-top:var(--space-md);">
+                    <label class="form-label" for="po_receive_notes">Catatan penerimaan (opsional)</label>
+                    <input type="text" id="po_receive_notes" name="notes" class="form-input" maxlength="200" placeholder="Contoh: datang dari CV Kopi Nusantara, 1 karung basah">
+                </div>
+                <button type="submit" class="btn btn-primary">Terima barang & tambah stok</button>
+            </form>
+        <?php endif; ?>
+
+        <?php if ($canCancel): ?>
+            <form method="post" action="/purchase-orders/<?= esc($po['uuid']) ?>/cancel" style="margin-top:var(--space-md);" onsubmit="return confirm('Batalkan sisa pesanan ini? Barang yang sudah diterima tetap tercatat.');">
+                <?= csrf_field() ?>
+                <input type="hidden" name="reason" value="Dibatalkan owner">
+                <button type="submit" class="btn btn-outline">Batalkan pesanan</button>
+            </form>
+        <?php endif; ?>
+    </div>
+</div>
+<?= $this->endSection() ?>

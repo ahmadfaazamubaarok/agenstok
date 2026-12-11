@@ -721,6 +721,60 @@
         });
     })();
 
+    // Kartu usulan restock agen: hitung ulang pratinjau dampak & total saat jumlah diubah.
+    (function initAgentRestockCards() {
+        function fmt(n) {
+            return Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+        }
+        document.querySelectorAll('[data-restock-form]').forEach(function (form) {
+            var rows = Array.from(form.querySelectorAll('[data-restock-row]'));
+            var totalEl = form.querySelector('[data-total]');
+            var submitBtn = document.querySelector('button[form="' + form.id + '"]');
+
+            function refresh() {
+                var total = 0;
+                var selected = 0;
+                rows.forEach(function (row) {
+                    var check = row.querySelector('input[type="checkbox"]');
+                    var input = row.querySelector('input[type="number"]');
+                    var impact = row.querySelector('[data-impact]');
+                    var available = parseFloat(row.getAttribute('data-available')) || 0;
+                    var avg = parseFloat(row.getAttribute('data-avg')) || 0;
+                    var price = parseFloat(row.getAttribute('data-price')) || 0;
+                    var unit = row.getAttribute('data-unit') || '';
+                    var qty = parseFloat(input.value);
+                    if (isNaN(qty) || qty < 0) qty = 0;
+
+                    row.classList.toggle('is-off', !check.checked);
+                    input.disabled = !check.checked;
+                    if (check.checked) {
+                        selected++;
+                        total += qty * price;
+                    }
+                    if (impact) {
+                        var after = available + (check.checked ? qty : 0);
+                        var text = 'Stok ' + fmt(available) + ' → ' + fmt(after) + ' ' + unit;
+                        if (avg > 0) text += ' · cukup ' + fmt(available / avg) + ' → ' + fmt(after / avg) + ' hari';
+                        impact.textContent = text;
+                    }
+                });
+                if (totalEl) totalEl.textContent = 'Rp ' + Math.round(total).toLocaleString('id-ID');
+                if (submitBtn) {
+                    submitBtn.textContent = selected > 0 ? 'Buat pesanan (' + selected + ' produk)' : 'Pilih produk dulu';
+                    submitBtn.disabled = selected === 0;
+                }
+            }
+
+            rows.forEach(function (row) {
+                row.querySelectorAll('input').forEach(function (el) {
+                    el.addEventListener('input', refresh);
+                    el.addEventListener('change', refresh);
+                });
+            });
+            refresh();
+        });
+    })();
+
     (function initAiAssistant() {
         var openBtn = document.getElementById('stoqAiOpenBtn');
         var backdrop = document.getElementById('stoqAiDrawerBackdrop');
@@ -736,6 +790,12 @@
         var bodyEl = document.querySelector('.stoq-ai-body');
 
         if (!openBtn || !backdrop || !form || !input || !messagesEl) return;
+
+        function notify(message, type) {
+            if (window.stoqToast && typeof window.stoqToast.show === 'function') {
+                window.stoqToast.show(message, type || 'success', 5000);
+            }
+        }
 
         var tenantKey = (bodyEl && bodyEl.getAttribute('data-ai-tenant')) || 'default';
         var storageKey = 'stoq_ai_session_' + tenantKey;
@@ -836,7 +896,10 @@
                     renderWelcomeMessage();
                 } else {
                     msgs.forEach(function (m) {
-                        appendMsg(m.content || '', m.role === 'user' ? 'user' : 'bot');
+                        var isUser = m.role === 'user';
+                        var trace = !isUser && m.meta ? buildStepsTrace(m.meta.steps, false) : null;
+                        if (trace) messagesEl.appendChild(trace);
+                        appendMsg(m.content || '', isUser ? 'user' : 'bot');
                     });
                 }
                 loadSessionsList();
@@ -978,6 +1041,107 @@
             return html.join('');
         }
 
+        function formatQty(n) {
+            return Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+        }
+
+        function buildEditableItems(items, confirmBtn) {
+            var el = document.createElement('div');
+            el.className = 'stoq-ai-edit';
+            var rows = [];
+
+            var totalEl = document.createElement('div');
+            totalEl.className = 'stoq-ai-edit-total';
+
+            function refresh() {
+                var count = 0;
+                var cost = 0;
+                rows.forEach(function (r) {
+                    r.row.classList.toggle('is-off', !r.check.checked);
+                    if (!r.check.checked) return;
+                    count++;
+                    var q = parseFloat(r.input.value);
+                    if (!isNaN(q) && q > 0) cost += q * (r.item.purchase_price || 0);
+                });
+                confirmBtn.textContent = count > 0 ? 'Buat pesanan (' + count + ' produk)' : 'Pilih produk dulu';
+                confirmBtn.disabled = count === 0;
+                totalEl.textContent = 'Estimasi biaya: Rp ' + Math.round(cost).toLocaleString('id-ID');
+            }
+
+            items.forEach(function (item) {
+                var row = document.createElement('label');
+                row.className = 'stoq-ai-edit-row';
+
+                var check = document.createElement('input');
+                check.type = 'checkbox';
+                check.checked = true;
+                check.setAttribute('aria-label', 'Pilih ' + item.name);
+                row.appendChild(check);
+
+                var info = document.createElement('div');
+                info.className = 'stoq-ai-edit-info';
+                var name = document.createElement('div');
+                name.className = 'stoq-ai-edit-name';
+                name.textContent = item.name + ' (' + item.sku + ')';
+                info.appendChild(name);
+                var meta = document.createElement('div');
+                meta.className = 'stoq-ai-edit-meta';
+                meta.textContent = 'Stok sekarang ' + formatQty(item.current_qty) + ' ' + item.unit_name +
+                    (item.reason ? ' · ' + item.reason : '');
+                info.appendChild(meta);
+                row.appendChild(info);
+
+                var qtyWrap = document.createElement('div');
+                qtyWrap.className = 'stoq-ai-edit-qty';
+                var input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'form-control';
+                input.min = item.allow_decimal ? '0.01' : '1';
+                input.step = item.allow_decimal ? '0.01' : '1';
+                input.value = String(item.qty);
+                input.setAttribute('aria-label', 'Jumlah ' + item.name);
+                qtyWrap.appendChild(input);
+                var unit = document.createElement('span');
+                unit.textContent = item.unit_name;
+                qtyWrap.appendChild(unit);
+                row.appendChild(qtyWrap);
+
+                check.addEventListener('change', refresh);
+                input.addEventListener('input', refresh);
+
+                rows.push({ item: item, row: row, check: check, input: input });
+                el.appendChild(row);
+            });
+
+            el.appendChild(totalEl);
+            refresh();
+
+            return {
+                el: el,
+                getItems: function () {
+                    return rows.filter(function (r) { return r.check.checked; }).map(function (r) {
+                        return { product_id: r.item.product_id, qty: parseFloat(r.input.value) };
+                    });
+                },
+                validate: function () {
+                    var bad = rows.find(function (r) {
+                        if (!r.check.checked) return false;
+                        var q = parseFloat(r.input.value);
+                        return isNaN(q) || q <= 0 || (!r.item.allow_decimal && Math.floor(q) !== q);
+                    });
+                    if (bad) return 'Jumlah untuk ' + bad.item.name + ' harus lebih dari 0' + (bad.item.allow_decimal ? '.' : ' dan bilangan bulat.');
+                    return '';
+                },
+                lock: function () {
+                    rows.forEach(function (r) { r.check.disabled = true; r.input.disabled = true; });
+                },
+                unlock: function () {
+                    rows.forEach(function (r) { r.check.disabled = false; r.input.disabled = false; });
+                    refresh();
+                }
+            };
+        }
+
         function appendActionCard(action) {
             var card = document.createElement('div');
             card.className = 'stoq-ai-action-card';
@@ -1006,14 +1170,28 @@
             confirmBtn.className = 'btn btn-primary btn-sm';
             confirmBtn.textContent = 'Konfirmasi & Simpan';
 
+            // Draft yang bisa disunting: pengguna memilih produk dan mengubah jumlah sebelum menyetujui.
+            var editor = Array.isArray(action.editable_items) && action.editable_items.length > 0
+                ? buildEditableItems(action.editable_items, confirmBtn)
+                : null;
+            if (editor) card.appendChild(editor.el);
+
             var cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
             cancelBtn.className = 'btn btn-outline btn-sm';
             cancelBtn.textContent = 'Batal';
 
             async function sendDecision(decision) {
+                if (editor && decision === 'confirm') {
+                    var invalid = editor.validate();
+                    if (invalid) {
+                        notify(invalid, 'error');
+                        return;
+                    }
+                }
                 confirmBtn.disabled = true;
                 cancelBtn.disabled = true;
+                if (editor) editor.lock();
                 try {
                     var headers = {
                         'Content-Type': 'application/json',
@@ -1029,7 +1207,8 @@
                         body: JSON.stringify({
                             token: action.token,
                             decision: decision,
-                            session_uuid: currentSessionUuid
+                            session_uuid: currentSessionUuid,
+                            items: editor && decision === 'confirm' ? editor.getItems() : undefined
                         })
                     });
 
@@ -1037,6 +1216,7 @@
                     if (data.csrf_hash && csrfInput) {
                         csrfInput.value = data.csrf_hash;
                     }
+                    updateTraceStep(action.token, data.step_status, data.step_note);
 
                     btns.innerHTML = '';
                     var statusEl = document.createElement('div');
@@ -1054,6 +1234,7 @@
                 } catch (err) {
                     confirmBtn.disabled = false;
                     cancelBtn.disabled = false;
+                    if (editor) editor.unlock();
                     notify('Koneksi ke server gagal saat konfirmasi.', 'error');
                 }
             }
@@ -1066,6 +1247,96 @@
             card.appendChild(btns);
             messagesEl.appendChild(card);
             messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        // Jejak agen: tampilkan setiap tool yang dipanggil agen beserta hasilnya.
+        var TRACE_ICONS = { ok: '✓', confirmed: '✓', draft: '⏸', cancelled: '–', expired: '⌛', error: '✕' };
+
+        function traceSummaryText(wrap) {
+            var total = wrap.querySelectorAll('.stoq-ai-trace-step').length;
+            var drafts = wrap.querySelectorAll('.stoq-ai-trace-step.is-draft').length;
+            return 'Langkah agen: ' + total + ' aksi' +
+                (drafts > 0 ? ' · ' + drafts + ' draft menunggu persetujuan' : '');
+        }
+
+        function setTraceStepStatus(li, status, note) {
+            li.className = 'stoq-ai-trace-step is-' + status;
+            var icon = li.querySelector('.stoq-ai-trace-icon');
+            if (icon) icon.textContent = TRACE_ICONS[status] || '✓';
+
+            var noteEl = li.querySelector('.stoq-ai-trace-note');
+            if (note) {
+                if (!noteEl) {
+                    noteEl = document.createElement('div');
+                    noteEl.className = 'stoq-ai-trace-note';
+                    li.appendChild(noteEl);
+                }
+                noteEl.textContent = note;
+            } else if (noteEl) {
+                noteEl.remove();
+            }
+        }
+
+        // Dipanggil setelah kartu persetujuan dikonfirmasi/dibatalkan.
+        function updateTraceStep(token, status, note) {
+            if (!token || !status) return;
+            messagesEl.querySelectorAll('.stoq-ai-trace-step[data-action-token]').forEach(function (li) {
+                if (li.getAttribute('data-action-token') !== token) return;
+                setTraceStepStatus(li, status, note);
+                li.removeAttribute('data-action-token');
+                var wrap = li.closest('.stoq-ai-trace');
+                var summary = wrap && wrap.querySelector('summary');
+                if (summary) summary.textContent = traceSummaryText(wrap);
+            });
+        }
+
+        function buildStepsTrace(steps, openByDefault) {
+            if (!Array.isArray(steps) || steps.length === 0) return null;
+
+            var wrap = document.createElement('details');
+            wrap.className = 'stoq-ai-trace';
+            if (openByDefault) wrap.open = true;
+
+            var summary = document.createElement('summary');
+            wrap.appendChild(summary);
+
+            var list = document.createElement('ol');
+            list.className = 'stoq-ai-trace-list';
+            steps.forEach(function (step) {
+                var li = document.createElement('li');
+                if (step.action_token) li.setAttribute('data-action-token', step.action_token);
+
+                var head = document.createElement('div');
+                head.className = 'stoq-ai-trace-head';
+
+                var icon = document.createElement('span');
+                icon.className = 'stoq-ai-trace-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                head.appendChild(icon);
+
+                var label = document.createElement('span');
+                label.className = 'stoq-ai-trace-label';
+                label.textContent = step.label || step.tool || '';
+                head.appendChild(label);
+
+                var tool = document.createElement('code');
+                tool.textContent = step.tool || '';
+                head.appendChild(tool);
+                li.appendChild(head);
+
+                if (Array.isArray(step.args) && step.args.length > 0) {
+                    var args = document.createElement('div');
+                    args.className = 'stoq-ai-trace-args';
+                    args.textContent = step.args.join(' · ');
+                    li.appendChild(args);
+                }
+                setTraceStepStatus(li, step.status || 'ok', step.note || '');
+                list.appendChild(li);
+            });
+            wrap.appendChild(list);
+            summary.textContent = traceSummaryText(wrap);
+
+            return wrap;
         }
 
         function appendMsg(text, kind) {
@@ -1117,7 +1388,7 @@
             if (sendBtn) sendBtn.setAttribute('disabled', 'disabled');
 
             appendMsg(text, 'user');
-            var loadingEl = appendMsg('Sedang memeriksa data...', 'bot');
+            var loadingEl = appendMsg('Agen sedang merencanakan dan memeriksa data...', 'bot');
 
             try {
                 var headers = {
@@ -1145,6 +1416,9 @@
                     setCurrentSession(data.session.uuid);
                     loadSessionsList();
                 }
+
+                var trace = buildStepsTrace(data.steps, true);
+                if (trace) messagesEl.insertBefore(trace, loadingEl);
 
                 if (res.ok && data.ok && data.reply) {
                     loadingEl.innerHTML = renderMarkdownSafe(data.reply);
