@@ -5,6 +5,7 @@
  * @var list<array<string, mixed>> $agentPending
  * @var int                        $agentPendingCount
  * @var array<string, mixed>|null  $agentLastRun
+ * @var array<string, mixed>|null  $agentImpact
  */
 $shown = array_slice($agentPending, 0, 3);
 ?>
@@ -30,8 +31,13 @@ $shown = array_slice($agentPending, 0, 3);
                 <input type="hidden" name="return_to" value="/dashboard">
                 <button type="submit" class="btn btn-outline">Jalankan rapat agen</button>
             </form>
+            <a href="/agent/settings" class="btn btn-outline">Atur otonomi</a>
         </div>
     </div>
+
+    <?php if (! empty($agentImpact)): ?>
+        <?= view('agent/_impact', ['impact' => $agentImpact, 'compact' => true]) ?>
+    <?php endif; ?>
 
     <?php if ($shown === []): ?>
         <div class="stoq-agent-empty">

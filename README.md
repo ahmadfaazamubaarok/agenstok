@@ -10,6 +10,8 @@ Agenstok membantu UMKM dan distributor mengelola stok di banyak gudang. Asisten 
 
 - **Rapat pagi agen (proaktif).** Tanpa diperintah, agen memeriksa semua gudang setiap pagi (cron `php spark agen:rapat-pagi`) dan menaruh usulan di **Inbox Agen** di dashboard: produk yang perlu restock, transaksi keluar yang janggal (jauh di atas kebiasaan atau di luar jam kerja), dan stok yang tidak bergerak 30 hari. Usulan tersimpan permanen sampai diputuskan, tidak dibuat ganda, dan otomatis ditutup bila sudah tidak relevan.
 - **Alur restock yang realistis: Usulan → Pesanan → Terima barang.** Menyetujui usulan restock hanya membuat **Pesanan Pembelian (PO)**; stok baru bertambah saat gudang menerima barang (bisa sebagian). Barang yang sudah dipesan tidak diusulkan lagi. Owner memutuskan pembelian, Admin Gudang mengonfirmasi barang yang datang.
+- **Tingkat otonomi yang diatur Owner.** Halaman **Otonomi Agen** menentukan pembagian peran manusia dan AI: restock *selalu minta persetujuan*, *buat pesanan otomatis di bawah batas biaya* (mis. Rp 300.000), atau *nonaktif*; deteksi transaksi janggal dan stok tidak bergerak bisa dimatikan; aksi berisiko lewat chat (stok opname, ubah master data, arsip, reversal) bisa dilarang sama sekali. Larangan ini ditegakkan di server, bukan hanya di prompt. Agen tidak pernah menambah stok sendiri, bahkan dalam mode otomatis.
+- **Aktivitas & dampak agen.** Halaman **Aktivitas Agen** mencatat semua yang dikerjakan agen (rapat, usulan, pesanan otomatis, draft chat) dan semua keputusan manusia, lengkap dengan filter. Angka dampak 30 hari terakhir: produk kritis yang sudah dipesan, persentase usulan disetujui, pesanan dari agen, dan perkiraan waktu yang dihemat (asumsi perhitungannya ditampilkan terbuka).
 - **Pratinjau dampak sebelum menyetujui.** Setiap usulan restock menampilkan stok sebelum → sesudah, cukup untuk berapa hari, dan total biaya; ikut berubah saat jumlah atau pilihan produk diubah.
 - **Asisten AI agentic (Gemini *function calling*).** 24 *tool*: 11 *tool* baca (cek stok per gudang, stok menipis, kartu stok, pergerakan stok, transaksi terbaru, rekomendasi restock, dan lainnya) dan 13 *tool* `prepare_*` untuk menyiapkan draft perubahan data. Agen menjalankan hingga 5 putaran pemanggilan *tool* secara berurutan untuk satu perintah.
 - **Rekomendasi restock berbasis data.** Agen menghitung rata-rata barang keluar per hari, perkiraan sisa hari sebelum stok habis, dan jumlah yang perlu dibeli (dikurangi barang yang sudah dipesan) beserta estimasi biayanya.
@@ -150,6 +152,8 @@ docker compose down
 2. Pada kartu restock, centang produk dan ubah jumlah bila perlu; pratinjau stok dan total biaya ikut berubah. Klik **Buat pesanan**. Stok **belum** berubah.
 3. Buka menu **Pesanan**, pilih pesanan tadi, isi jumlah yang benar-benar datang, lalu klik **Terima barang & tambah stok**. Stok masuk tercatat dengan No. Referensi nomor pesanan.
 4. Klik **Jalankan rapat agen** lagi: produk yang sudah dipesan tidak diusulkan ulang.
+5. Buka **Inbox Agen → Otonomi**, pilih *Buat pesanan otomatis di bawah batas biaya* dengan batas Rp 3.500.000, simpan, lalu jalankan rapat agen. Usulan di bawah batas langsung menjadi pesanan berlabel **Otomatis oleh agen**, dan tercatat di **Inbox Agen → Aktivitas**.
+6. Matikan *Membatalkan (reversal) transaksi* di halaman Otonomi, lalu minta Asisten AI membatalkan transaksi: agen menolak dan menjelaskan bahwa Owner menonaktifkannya.
 
 ### B. Memberi perintah lewat Asisten AI
 

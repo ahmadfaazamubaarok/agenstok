@@ -3832,3 +3832,111 @@ input:focus-visible {
     .stoq-agent-row { grid-template-columns: auto minmax(0, 1fr); }
     .stoq-agent-row-qty { grid-column: 2; }
 }
+
+/* ===== Tahap 2: Otonomi, Aktivitas, dan Dampak Agen ===== */
+.stoq-agent-impact-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+.stoq-agent-metric {
+    background: var(--color-surface-subtle);
+    border-radius: 14px;
+    padding: var(--space-md);
+}
+.stoq-agent-impact-grid.is-compact .stoq-agent-metric { padding: var(--space-sm) var(--space-md); }
+.stoq-agent-metric-label { font-size: 12px; color: var(--color-ink-muted); }
+.stoq-agent-metric-value { font-size: 22px; font-weight: 700; color: var(--color-ink-deep); }
+.stoq-agent-impact-grid.is-compact .stoq-agent-metric-value { font-size: 18px; }
+.stoq-agent-metric-sub { font-size: 12px; color: var(--color-ink-muted); }
+.stoq-agent-assumption { font-size: 12px; color: var(--color-ink-muted); margin: 0 0 var(--space-lg); }
+.stoq-agent-filter {
+    display: flex;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-md);
+}
+.stoq-agent-chip {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--color-hairline-cool);
+    color: var(--color-ink-deep);
+    text-decoration: none;
+}
+.stoq-agent-chip.is-active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+.stoq-agent-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 2px solid var(--color-hairline-cloud);
+    margin-left: 8px;
+}
+.stoq-agent-event {
+    position: relative;
+    padding: 0 0 var(--space-lg) var(--space-lg);
+}
+.stoq-agent-event-dot {
+    position: absolute;
+    left: -7px;
+    top: 4px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-accent-violet);
+    border: 2px solid var(--color-surface-light);
+}
+.stoq-agent-event.is-user .stoq-agent-event-dot { background: var(--color-primary); }
+.stoq-agent-event.is-auto .stoq-agent-event-dot { background: var(--color-accent-lime); box-shadow: 0 0 0 1px var(--color-primary); }
+:root[data-theme="dark"] .stoq-agent-event.is-user .stoq-agent-event-dot { background: var(--color-ink-muted); }
+.stoq-agent-event-meta {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--color-ink-muted);
+}
+.stoq-agent-event-type {
+    font-weight: 700;
+    color: var(--color-ink-deep);
+}
+.stoq-agent-event-title { font-size: 14px; font-weight: 600; color: var(--color-ink-deep); overflow-wrap: anywhere; }
+.stoq-agent-event-detail { font-size: 13px; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.stoq-agent-settings { display: flex; flex-direction: column; gap: var(--space-lg); }
+.stoq-agent-settings-title { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--color-ink-deep); }
+.stoq-agent-settings-desc { margin: 0 0 var(--space-md); font-size: 14px; color: var(--color-ink-muted); }
+.stoq-agent-options { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.stoq-agent-option, .stoq-agent-switch {
+    display: flex;
+    gap: var(--space-md);
+    align-items: flex-start;
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-hairline-cloud);
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--color-ink-deep);
+}
+.stoq-agent-switch { margin-bottom: var(--space-sm); }
+.stoq-agent-option input, .stoq-agent-switch input { margin-top: 3px; flex: none; }
+.stoq-agent-option span { display: flex; flex-direction: column; gap: 2px; }
+.stoq-agent-option-label { font-weight: 600; }
+.stoq-agent-option-desc { font-size: 12px; color: var(--color-ink-muted); }
+.stoq-po-source.is-auto { background: var(--color-accent-lime); color: var(--color-primary); }
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

@@ -40,6 +40,7 @@
         'agentPending'      => $agentPending,
         'agentPendingCount' => $agentPendingCount,
         'agentLastRun'      => $agentLastRun,
+        'agentImpact'       => $agentImpact,
     ]) ?>
 <?php endif; ?>
 

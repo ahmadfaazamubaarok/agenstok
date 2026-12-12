@@ -59,6 +59,8 @@ $statusBadge = static function (string $status): string {
                             <a href="/purchase-orders/<?= esc($o['uuid']) ?>" class="mono"><?= esc($o['po_no']) ?></a>
                             <?php if ($o['source'] === 'agent'): ?>
                                 <span class="stoq-po-source" title="Dibuat dari usulan rapat pagi agen">Usulan agen</span>
+                            <?php elseif ($o['source'] === 'agent_auto'): ?>
+                                <span class="stoq-po-source is-auto" title="Dibuat otomatis oleh agen karena di bawah batas otonomi">Otomatis oleh agen</span>
                             <?php elseif ($o['source'] === 'chat'): ?>
                                 <span class="stoq-po-source" title="Dibuat lewat Asisten AI">Asisten AI</span>
                             <?php endif; ?>
