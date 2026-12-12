@@ -101,9 +101,22 @@ class AgentBriefingService
                 'warehouses_checked' => count((new PermissionService())->getAccessibleWarehouseIds($actorId, $tenantId)),
             ];
 
-            $this->checkRestock($tenantId, $actorId, $runId, $stats);
-            $this->checkAnomalies($tenantId, $actorId, $runId, $stats);
-            $this->checkDeadStock($tenantId, $actorId, $runId, $stats);
+            $stats['auto_orders']     = 0;
+            $stats['auto_order_cost'] = 0.0;
+
+            $settings = (new AgentSettingsService())->get($tenantId);
+
+            if ($settings['restock_mode'] === AgentSettingsService::RESTOCK_OFF) {
+                $stats['expired'] += $this->proposals->expireStale($tenantId, AgentProposalService::KIND_RESTOCK, [], 'Usulan restock dinonaktifkan di pengaturan otonomi.');
+            } else {
+                $this->checkRestock($tenantId, $actorId, $runId, $stats, $settings);
+            }
+            if (! empty($settings['detect_anomaly'])) {
+                $this->checkAnomalies($tenantId, $actorId, $runId, $stats);
+            }
+            if (! empty($settings['detect_dead_stock'])) {
+                $this->checkDeadStock($tenantId, $actorId, $runId, $stats);
+            }
 
             $summary = $this->summarize($tenantId, $stats);
 
@@ -113,6 +126,12 @@ class AgentBriefingService
                 'stats_json'  => json_encode($stats),
                 'finished_at' => gmdate('Y-m-d H:i:s'),
             ]);
+
+            $activity = new AgentActivityService();
+            if ($stats['expired'] > 0) {
+                $activity->log($tenantId, 'agent', null, 'proposal.expired', $stats['expired'] . ' usulan ditutup otomatis', 'Stok sudah cukup, barang sudah dipesan, atau jenis usulan dinonaktifkan.', '/agent/inbox');
+            }
+            $activity->log($tenantId, 'agent', null, 'run.finished', $trigger === 'cron' ? 'Rapat pagi agen selesai' : 'Rapat agen selesai', $summary, '/agent/inbox', $stats);
 
             return ['ok' => true, 'run_id' => $runId, 'summary' => $summary, 'stats' => $stats, 'tenant_id' => $tenantId];
         } catch (Throwable $e) {
@@ -151,8 +170,11 @@ class AgentBriefingService
     /**
      * @param array<string, int|float> $stats
      */
-    private function checkRestock(int $tenantId, int $actorId, int $runId, array &$stats): void
+    private function checkRestock(int $tenantId, int $actorId, int $runId, array &$stats, array $settings): void
     {
+        $autoMode  = $settings['restock_mode'] === AgentSettingsService::RESTOCK_AUTO;
+        $autoLimit = (float) $settings['auto_restock_limit'];
+
         $rec = (new RestockService())->recommend($actorId, $tenantId, null, 30, 14, true, 50);
         if (! ($rec['ok'] ?? false)) {
             return;
@@ -201,7 +223,16 @@ class AgentBriefingService
             $summary = implode(' · ', $headline) . ($count > 2 ? ' · +' . ($count - 2) . ' produk lain' : '')
                 . ' · estimasi Rp ' . number_format($total, 0, ',', '.');
 
-            $this->proposals->upsert(
+            $canAuto = $autoMode && $total <= $autoLimit;
+            if ($autoMode) {
+                $autonomyNote = $canAuto
+                    ? 'Dijalankan otomatis: total di bawah batas Rp ' . number_format($autoLimit, 0, ',', '.') . '.'
+                    : 'Butuh persetujuan: total Rp ' . number_format($total, 0, ',', '.') . ' di atas batas otomatis Rp ' . number_format($autoLimit, 0, ',', '.') . '.';
+            } else {
+                $autonomyNote = 'Butuh persetujuan: mode otonomi "Selalu minta persetujuan".';
+            }
+
+            $saved = $this->proposals->upsert(
                 $tenantId,
                 $runId,
                 AgentProposalService::KIND_RESTOCK,
@@ -216,10 +247,23 @@ class AgentBriefingService
                     'lookback_days'  => $rec['lookback_days'],
                     'items'          => $lines,
                     'total_cost'     => round($total, 2),
+                    'autonomy_note'  => $autonomyNote,
                 ],
                 $key,
                 'refresh'
             );
+
+            if ($saved['action'] === 'created') {
+                (new AgentActivityService())->log($tenantId, 'agent', null, 'proposal.created', 'Restock ' . $count . ' produk di ' . $name, $summary, '/agent/inbox');
+            }
+
+            if ($canAuto && isset($saved['id'])) {
+                $auto = $this->proposals->autoApproveRestock($tenantId, $actorId, (int) $saved['id'], $autoLimit);
+                if ($auto['ok']) {
+                    $stats['auto_orders']++;
+                    $stats['auto_order_cost'] += round($total, 2);
+                }
+            }
 
             $stats['restock_proposals']++;
             $stats['restock_items'] += $count;
@@ -320,6 +364,7 @@ class AgentBriefingService
             );
             if ($res['action'] === 'created') {
                 $stats['anomalies']++;
+                (new AgentActivityService())->log($tenantId, 'agent', null, 'proposal.created', 'Stok keluar janggal: ' . $row['product_name'] . ' ' . $this->fmt($qty) . ' ' . $row['unit_name'], implode('; ', $reasons), '/agent/inbox');
             }
         }
     }
@@ -394,6 +439,7 @@ class AgentBriefingService
             );
             if ($res['action'] === 'created') {
                 $created++;
+                (new AgentActivityService())->log($tenantId, 'agent', null, 'proposal.created', $row['product_name'] . ' tidak bergerak ' . self::DEAD_STOCK_DAYS . ' hari', 'Modal tertahan Rp ' . number_format($value, 0, ',', '.'), '/agent/inbox');
             }
         }
         $stats['dead_stock'] += $created;
@@ -408,6 +454,9 @@ class AgentBriefingService
         $parts   = [];
         if ($stats['restock_proposals'] > 0) {
             $parts[] = $stats['restock_items'] . ' produk perlu restock (estimasi Rp ' . number_format((float) $stats['restock_cost'], 0, ',', '.') . ')';
+        }
+        if (($stats['auto_orders'] ?? 0) > 0) {
+            $parts[] = $stats['auto_orders'] . ' pesanan dibuat otomatis (Rp ' . number_format((float) $stats['auto_order_cost'], 0, ',', '.') . ', di bawah batas otonomi)';
         }
         if ($stats['anomalies'] > 0) {
             $parts[] = $stats['anomalies'] . ' transaksi keluar janggal';

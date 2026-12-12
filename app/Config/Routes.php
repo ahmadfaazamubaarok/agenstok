@@ -83,6 +83,9 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         // Inbox Persetujuan agen (rapat pagi)
         $routes->get('agent/inbox', 'AgentInboxController::index');
         $routes->post('agent/run', 'AgentInboxController::run');
+        $routes->get('agent/activity', 'AgentInboxController::activity');
+        $routes->get('agent/settings', 'AgentInboxController::settings');
+        $routes->post('agent/settings', 'AgentInboxController::saveSettings');
         $routes->post('agent/proposals/(:segment)/approve', 'AgentInboxController::approve/$1');
         $routes->post('agent/proposals/(:segment)/reject', 'AgentInboxController::reject/$1');
         $routes->post('agent/proposals/(:segment)/dismiss', 'AgentInboxController::dismiss/$1');

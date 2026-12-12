@@ -132,7 +132,7 @@ class PurchaseOrderService
                 'po_no'          => $poNo,
                 'warehouse_id'   => $warehouseId,
                 'status'         => self::STATUS_ORDERED,
-                'source'         => in_array($meta['source'] ?? '', ['agent', 'chat', 'manual'], true) ? $meta['source'] : 'manual',
+                'source'         => in_array($meta['source'] ?? '', ['agent', 'agent_auto', 'chat', 'manual'], true) ? $meta['source'] : 'manual',
                 'proposal_id'    => isset($meta['proposal_id']) ? (int) $meta['proposal_id'] : null,
                 'supplier_name'  => $this->nullable($meta['supplier_name'] ?? null, 120),
                 'notes'          => $this->nullable($meta['notes'] ?? null, 2000),
@@ -259,6 +259,8 @@ class PurchaseOrderService
             'status'         => $status,
         ], $tenantId, $userId);
 
+        (new AgentActivityService())->log($tenantId, 'user', $userId, 'po.received', 'Barang ' . $po['po_no'] . ' diterima di ' . $po['warehouse_name'], ($status === self::STATUS_RECEIVED ? 'Diterima lengkap' : 'Diterima sebagian') . '. Stok masuk ' . ($res['transaction_no'] ?? '') . '.', '/purchase-orders/' . $po['uuid']);
+
         return ['ok' => true, 'transaction_no' => (string) ($res['transaction_no'] ?? ''), 'status' => $status];
     }
 
@@ -288,6 +290,7 @@ class PurchaseOrderService
         ]);
 
         $this->logger->log('purchase_order.cancelled', 'purchase_order', (int) $po['id'], ['po_no' => $po['po_no']], $tenantId, $userId);
+        (new AgentActivityService())->log($tenantId, 'user', $userId, 'po.cancelled', 'Pesanan ' . $po['po_no'] . ' dibatalkan', trim($reason) !== '' ? trim($reason) : null, '/purchase-orders/' . $po['uuid']);
 
         return ['ok' => true];
     }

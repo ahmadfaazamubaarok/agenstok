@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\TenantStatus;
 use App\Enums\UserRole;
+use App\Libraries\AgentSettingsService;
 use App\Libraries\AiActionService;
 use App\Libraries\AiChatHistoryService;
 use App\Libraries\AiToolRegistry;
@@ -36,6 +37,7 @@ final class AiAgentTest extends CIUnitTestCase
         parent::setUp();
         TenantContext::reset();
         PermissionService::clearCache();
+        AgentSettingsService::clearCache();
         session()->destroy();
         Services::cache()->clean();
 

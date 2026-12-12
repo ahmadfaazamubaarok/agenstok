@@ -15,6 +15,8 @@
     </form>
 </div>
 
+<?= view('agent/_tabs', ['active' => 'inbox']) ?>
+
 <?php if ($lastRun !== null): ?>
     <div class="stoq-agent-run card">
         <div class="stoq-agent-run-label">Rapat agen terakhir · <?= esc(format_wib($lastRun['finished_at'] ?? $lastRun['started_at'])) ?> · <?= esc($lastRun['triggered_by'] === 'cron' ? 'terjadwal' : 'dijalankan manual') ?></div>

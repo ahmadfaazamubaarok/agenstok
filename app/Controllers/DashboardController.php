@@ -25,6 +25,7 @@ class DashboardController extends BaseController
             'agentPending'        => $isOwner ? $proposals->listPending($tenantId, 3) : [],
             'agentPendingCount'   => $isOwner ? $proposals->countPending($tenantId) : 0,
             'agentLastRun'        => $isOwner ? (new \App\Libraries\AgentBriefingService(null, false))->lastRun($tenantId) : null,
+            'agentImpact'         => $isOwner ? (new \App\Libraries\AgentImpactService())->summary($tenantId, 30) : null,
             'title'               => 'Dashboard',
             'dash'                => $dash,
             'quest'               => $isOwner ? $dashService->getOnboardingQuest() : null,

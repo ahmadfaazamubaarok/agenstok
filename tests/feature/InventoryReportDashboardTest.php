@@ -183,9 +183,17 @@ final class InventoryReportDashboardTest extends CIUnitTestCase
         $logs = (new ActivityLogService())->list(['action' => 'stock.posted'], 1, 20);
         $this->assertSame(5, $logs['total']);
 
-        // Onboarding quest: all 5 steps complete (warehouse, product, stock_in, stock_out, team)
+        // Onboarding quest: 5 dari 6 langkah selesai; langkah ke-6 (atur otonomi agen) belum.
         $quest = $dashSvc->getOnboardingQuest($this->tenantId);
+        $this->assertSame(6, $quest['total_count']);
         $this->assertSame(5, $quest['completed_count']);
+        $this->assertFalse($quest['all_done']);
+
+        // Setelah owner menyimpan pengaturan otonomi agen, semua langkah selesai.
+        \App\Libraries\AgentSettingsService::clearCache();
+        $this->assertTrue((new \App\Libraries\AgentSettingsService())->save($this->tenantId, $this->ownerId, ['restock_mode' => 'ask'])['ok']);
+        $quest = $dashSvc->getOnboardingQuest($this->tenantId);
+        $this->assertSame(6, $quest['completed_count']);
         $this->assertSame(100, $quest['percent']);
         $this->assertTrue($quest['all_done']);
     }
