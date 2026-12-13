@@ -203,6 +203,75 @@ class AgentProposalService
             return ['ok' => false, 'error' => 'Usulan ini tidak bisa dijadikan pesanan.'];
         }
 
+        $res = $this->createOrderFromProposal($tenantId, $userId, $proposal, $overrides, 'agent');
+        if (! $res['ok']) {
+            return $res;
+        }
+
+        $this->markDecided((int) $proposal['id'], $userId, self::STATUS_APPROVED, 'Pesanan dibuat: ' . $res['detail'], $res['po_no']);
+        (new ActivityLogger())->log('agent_proposal.approved', 'agent_proposal', (int) $proposal['id'], [
+            'kind'  => $proposal['kind'],
+            'po_no' => $res['po_no'],
+        ], $tenantId, $userId);
+        (new AgentActivityService())->log($tenantId, 'user', $userId, 'proposal.approved', $proposal['title'], 'Pesanan ' . $res['po_no'] . ' dibuat (' . $res['detail'] . ').', '/purchase-orders/' . $res['po_uuid'], [
+            'proposal_id' => (int) $proposal['id'],
+            'po_no'       => $res['po_no'],
+            'total'       => $res['total'],
+        ]);
+
+        return [
+            'ok'      => true,
+            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $res['detail'] . '). Stok bertambah saat barang diterima.',
+            'po_uuid' => (string) $res['po_uuid'],
+        ];
+    }
+
+    /**
+     * Dijalankan oleh rapat agen bila total usulan di bawah batas otonomi: PO dibuat tanpa menunggu owner.
+     * Stok tetap baru bertambah saat barang diterima.
+     *
+     * @return array{ok: bool, error?: string, po_no?: string}
+     */
+    public function autoApproveRestock(int $tenantId, int $actorUserId, int $proposalId, float $limit): array
+    {
+        $row = Database::connect()->table('agent_proposals')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $proposalId)
+            ->where('status', self::STATUS_PENDING)
+            ->get()
+            ->getRowArray();
+        if (! is_array($row)) {
+            return ['ok' => false, 'error' => 'Usulan tidak ditemukan.'];
+        }
+        $proposal = $this->hydrate($row);
+        if ((float) ($proposal['payload']['total_cost'] ?? PHP_INT_MAX) > $limit) {
+            return ['ok' => false, 'error' => 'Total usulan di atas batas otonomi.'];
+        }
+
+        $res = $this->createOrderFromProposal($tenantId, $actorUserId, $proposal, null, 'agent_auto');
+        if (! $res['ok']) {
+            return $res;
+        }
+
+        $note = 'Dijalankan otomatis oleh agen (total Rp ' . number_format((float) $res['total'], 0, ',', '.')
+            . ' di bawah batas Rp ' . number_format($limit, 0, ',', '.') . ').';
+        $this->markDecided($proposalId, null, self::STATUS_APPROVED, $note, $res['po_no']);
+        (new AgentActivityService())->log($tenantId, 'agent', null, 'proposal.auto_approved', 'Agen membuat pesanan ' . $res['po_no'] . ' secara otomatis', $proposal['title'] . '. ' . $note, '/purchase-orders/' . $res['po_uuid'], [
+            'proposal_id' => $proposalId,
+            'po_no'       => $res['po_no'],
+            'total'       => $res['total'],
+        ]);
+
+        return ['ok' => true, 'po_no' => $res['po_no']];
+    }
+
+    /**
+     * @param array<string, mixed>            $proposal
+     * @param list<array<string, mixed>>|null $overrides
+     * @return array{ok: bool, error?: string, po_no?: string, po_uuid?: string, total?: float, detail?: string}
+     */
+    private function createOrderFromProposal(int $tenantId, int $userId, array $proposal, ?array $overrides, string $source): array
+    {
         $payload = $proposal['payload'];
         $applied = AiActionService::applyRestockOverrides($payload['items'] ?? [], $overrides);
         if (! $applied['ok']) {
@@ -210,25 +279,20 @@ class AgentProposalService
         }
 
         $res = (new PurchaseOrderService())->create($userId, $tenantId, (int) $payload['warehouse_id'], $applied['items'], [
-            'source'      => 'agent',
+            'source'      => $source,
             'proposal_id' => (int) $proposal['id'],
-            'notes'       => 'Dari usulan rapat pagi agen',
+            'notes'       => $source === 'agent_auto' ? 'Dibuat otomatis oleh agen (di bawah batas otonomi)' : 'Dari usulan rapat pagi agen',
         ]);
         if (! ($res['ok'] ?? false)) {
             return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Gagal membuat pesanan.')];
         }
 
-        $this->markDecided((int) $proposal['id'], $userId, self::STATUS_APPROVED, 'Pesanan dibuat: ' . $applied['detail'], (string) $res['po_no']);
-
-        (new ActivityLogger())->log('agent_proposal.approved', 'agent_proposal', (int) $proposal['id'], [
-            'kind'  => $proposal['kind'],
-            'po_no' => $res['po_no'],
-        ], $tenantId, $userId);
-
         return [
             'ok'      => true,
-            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . '). Stok bertambah saat barang diterima.',
+            'po_no'   => (string) $res['po_no'],
             'po_uuid' => (string) $res['uuid'],
+            'total'   => (float) $res['total'],
+            'detail'  => $applied['detail'],
         ];
     }
 
@@ -253,6 +317,7 @@ class AgentProposalService
         (new ActivityLogger())->log('agent_proposal.' . $status, 'agent_proposal', (int) $proposal['id'], [
             'kind' => $proposal['kind'],
         ], $tenantId, $userId);
+        (new AgentActivityService())->log($tenantId, 'user', $userId, 'proposal.' . $status, $proposal['title'], trim($note) !== '' ? trim($note) : $defaultNote, '/agent/inbox');
 
         return ['ok' => true, 'message' => $status === self::STATUS_REJECTED ? 'Usulan ditolak.' : 'Usulan ditandai wajar.'];
     }
@@ -284,7 +349,7 @@ class AgentProposalService
         return $proposal;
     }
 
-    private function markDecided(int $id, int $userId, string $status, string $note, ?string $resultRef): void
+    private function markDecided(int $id, ?int $userId, string $status, string $note, ?string $resultRef): void
     {
         $now = gmdate('Y-m-d H:i:s');
         Database::connect()->table('agent_proposals')->where('id', $id)->update([

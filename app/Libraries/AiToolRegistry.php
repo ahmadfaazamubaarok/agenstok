@@ -33,7 +33,9 @@ class AiToolRegistry
         $canTransaction = $this->permissions->hasPermission($userId, 'transaction.view', $tenantId);
         $canStockIn     = $this->permissions->hasPermission($userId, 'stock.in', $tenantId);
         $canStockOut    = $this->permissions->hasPermission($userId, 'stock.out', $tenantId);
-        $canStockAdjust = $this->permissions->hasPermission($userId, 'stock.adjust', $tenantId);
+        $settingsSvc    = new AgentSettingsService();
+        $canStockAdjust = $this->permissions->hasPermission($userId, 'stock.adjust', $tenantId)
+            && $settingsSvc->chatToolDenial($tenantId, 'prepare_stock_transaction', ['type' => 'adjustment']) === null;
         $isOwner        = $userRole === UserRole::OWNER;
 
         $declarations = [
@@ -541,7 +543,11 @@ class AiToolRegistry
             ];
         }
 
-        return $declarations;
+        // Aksi yang dimatikan Owner di Pengaturan Otonomi tidak diberikan ke agen sama sekali.
+        return array_values(array_filter(
+            $declarations,
+            static fn (array $d): bool => $settingsSvc->chatToolDenial($tenantId, (string) $d['name']) === null
+        ));
     }
 
     /**
@@ -552,6 +558,11 @@ class AiToolRegistry
      */
     public function execute(string $toolName, array $args, int $userId, int $tenantId, string $userRole = ''): array
     {
+        $denied = (new AgentSettingsService())->chatToolDenial($tenantId, $toolName, $args);
+        if ($denied !== null) {
+            return ['error' => $denied];
+        }
+
         return match ($toolName) {
             'get_dashboard_summary'          => $this->execDashboardSummary($userId, $tenantId),
             'get_accessible_warehouses'      => $this->execAccessibleWarehouses($userId, $tenantId),

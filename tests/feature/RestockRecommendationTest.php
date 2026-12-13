@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Enums\TenantStatus;
 use App\Enums\UserRole;
 use App\Libraries\AgentBriefingService;
+use App\Libraries\AgentActivityService;
+use App\Libraries\AgentImpactService;
 use App\Libraries\AgentProposalService;
+use App\Libraries\AgentSettingsService;
 use App\Libraries\AiActionService;
 use App\Libraries\AiToolRegistry;
 use App\Libraries\PermissionService;
@@ -42,6 +45,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
         parent::setUp();
         TenantContext::reset();
         PermissionService::clearCache();
+        AgentSettingsService::clearCache();
         session()->destroy();
         Services::cache()->clean();
 
@@ -378,5 +382,137 @@ final class RestockRecommendationTest extends CIUnitTestCase
 
         $this->assertSame('10.000', $this->stockOf('A'));
         $this->assertSame('97.000', $this->stockOf('C'));
+    }
+
+    private function saveSettings(array $overrides): void
+    {
+        $input = [
+            'restock_mode'           => 'ask',
+            'auto_restock_limit'     => '300000',
+            'detect_anomaly'         => '1',
+            'detect_dead_stock'      => '1',
+            'chat_allow_adjustment'  => '1',
+            'chat_allow_master_data' => '1',
+            'chat_allow_archive'     => '1',
+            'chat_allow_reversal'    => '1',
+        ];
+        foreach ($overrides as $key => $value) {
+            if ($value === null) {
+                unset($input[$key]);
+            } else {
+                $input[$key] = $value;
+            }
+        }
+        $res = (new AgentSettingsService())->save($this->tenantId, $this->ownerId, $input);
+        $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+    }
+
+    public function testSettingsRejectInvalidAutoLimit(): void
+    {
+        $svc = new AgentSettingsService();
+        $this->assertFalse($svc->save($this->tenantId, $this->ownerId, ['restock_mode' => 'auto', 'auto_restock_limit' => '0'])['ok']);
+        $this->assertFalse($svc->save($this->tenantId, $this->ownerId, ['restock_mode' => 'sembarang'])['ok']);
+        $this->assertFalse($svc->get($this->tenantId)['configured']);
+    }
+
+    public function testAutoModeOrdersBelowLimitAndAsksAboveLimit(): void
+    {
+        $briefing  = new AgentBriefingService(null, false);
+        $proposals = new AgentProposalService();
+
+        // Total usulan Rp 495.000 (A 42 × 10.000 + B 15 × 5.000) di atas batas Rp 100.000 → tetap minta persetujuan.
+        $this->saveSettings(['restock_mode' => 'auto', 'auto_restock_limit' => '100000']);
+        $briefing->run($this->tenantId, 'manual');
+        $pending = array_values(array_filter($proposals->listPending($this->tenantId), static fn (array $p): bool => $p['kind'] === 'restock'));
+        $this->assertCount(1, $pending);
+        $this->assertStringContainsString('di atas batas otomatis', $pending[0]['payload']['autonomy_note']);
+        $this->assertSame(0, (new PurchaseOrderService())->countOpen($this->ownerId, $this->tenantId));
+
+        // Batas dinaikkan → rapat berikutnya langsung membuat pesanan tanpa menunggu owner.
+        $this->saveSettings(['restock_mode' => 'auto', 'auto_restock_limit' => '500000']);
+        $res = $briefing->run($this->tenantId, 'manual');
+        $this->assertSame(1, $res['stats']['auto_orders']);
+
+        $decided = $proposals->findByUuid($this->tenantId, $pending[0]['uuid']);
+        $this->assertSame(AgentProposalService::STATUS_APPROVED, $decided['status']);
+        $this->assertNull($decided['decided_by']);
+
+        $po = $this->db->table('purchase_orders')->where('tenant_id', $this->tenantId)->get()->getRowArray();
+        $this->assertSame('agent_auto', $po['source']);
+        $this->assertSame('10.000', $this->stockOf('A')); // stok tetap menunggu barang diterima
+
+        $auto = (new AgentActivityService())->list($this->tenantId, 'auto');
+        $this->assertSame(1, $auto['total']);
+        $this->assertStringContainsString($po['po_no'], $auto['items'][0]['title']);
+    }
+
+    public function testOffModeAndDisabledMonitoringCreateNoProposals(): void
+    {
+        $briefing  = new AgentBriefingService(null, false);
+        $proposals = new AgentProposalService();
+
+        $briefing->run($this->tenantId, 'manual');
+        $this->assertSame(1, $proposals->countPending($this->tenantId));
+
+        $this->saveSettings(['restock_mode' => 'off', 'detect_anomaly' => null, 'detect_dead_stock' => null]);
+        $this->post('in', 0, ['C' => 50]);
+        $this->post('out', 0, ['C' => 40]); // akan janggal bila deteksi aktif
+
+        $briefing->run($this->tenantId, 'manual');
+        $this->assertSame(0, $proposals->countPending($this->tenantId));
+        $this->assertSame(AgentProposalService::STATUS_EXPIRED, $proposals->listDecided($this->tenantId)[0]['status']);
+    }
+
+    public function testChatToolsFollowAutonomySettings(): void
+    {
+        $this->saveSettings(['chat_allow_reversal' => null, 'chat_allow_adjustment' => null]);
+
+        $registry = new AiToolRegistry();
+        $names    = array_column($registry->getDeclarationsForUser($this->ownerId, $this->tenantId, UserRole::OWNER), 'name');
+        $this->assertNotContains('prepare_reverse_transaction', $names);
+        $this->assertContains('prepare_stock_transaction', $names);
+        $this->assertContains('prepare_create_product', $names);
+
+        $reverse = $registry->execute('prepare_reverse_transaction', ['transaction_id' => 1], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertStringContainsString('Pengaturan Otonomi', (string) ($reverse['error'] ?? ''));
+
+        $adjust = $registry->execute('prepare_stock_transaction', [
+            'type'         => 'adjustment',
+            'warehouse_id' => $this->warehouseId,
+            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertArrayHasKey('error', $adjust);
+
+        $in = $registry->execute('prepare_stock_transaction', [
+            'type'         => 'in',
+            'warehouse_id' => $this->warehouseId,
+            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertSame('pending_confirmation', $in['status'] ?? '');
+    }
+
+    public function testImpactSummaryCountsDecisions(): void
+    {
+        $briefing  = new AgentBriefingService(null, false);
+        $proposals = new AgentProposalService();
+
+        // Anomali agar ada usulan kedua yang bisa ditolak.
+        $this->post('in', 0, ['C' => 50]);
+        $this->post('out', 0, ['C' => 40]);
+        $briefing->run($this->tenantId, 'manual');
+
+        $pending = $proposals->listPending($this->tenantId);
+        $byKind  = array_column($pending, null, 'kind');
+        $this->assertTrue($proposals->approveRestock($this->ownerId, $this->tenantId, $byKind['restock']['uuid'], null)['ok']);
+        $this->assertTrue($proposals->decide($this->ownerId, $this->tenantId, $byKind['anomaly']['uuid'], AgentProposalService::STATUS_REJECTED)['ok']);
+
+        $impact = (new AgentImpactService())->summary($this->tenantId, 30);
+        $this->assertSame(1, $impact['approved_by_user']);
+        $this->assertSame(1, $impact['rejected']);
+        $this->assertSame(50, $impact['approval_rate']);
+        $this->assertSame(2, $impact['critical_secured']); // A dan B sama-sama kritis
+        $this->assertSame(1, $impact['agent_orders']);
+        $this->assertSame(1, $impact['runs']);
+        $this->assertSame(AgentImpactService::MINUTES_PER_RUN + AgentImpactService::MINUTES_PER_ORDER, $impact['minutes_saved']);
     }
 }

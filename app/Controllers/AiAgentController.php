@@ -164,6 +164,11 @@ class AiAgentController extends BaseController
 
         $status = ($result['ok'] ?? false) ? 200 : 400;
 
+        $activity = new \App\Libraries\AgentActivityService();
+        foreach ($result['pending_actions'] ?? [] as $pending) {
+            $activity->log($tenantId, 'agent', $userId, 'chat.draft_created', 'Agen menyiapkan: ' . (string) ($pending['title'] ?? 'draft'), implode(' · ', array_slice((array) ($pending['summary_lines'] ?? []), 0, 3)), null, ['action_token_hint' => substr((string) ($pending['token'] ?? ''), 0, 8), 'message' => mb_substr($message, 0, 200)]);
+        }
+
         return $this->response->setStatusCode($status)->setJSON([
             'ok'              => (bool) ($result['ok'] ?? false),
             'reply'           => $result['reply'] ?? null,
@@ -222,6 +227,13 @@ class AiAgentController extends BaseController
             $stepStatus = 'error';
             $stepNote   = 'Gagal dijalankan: ' . (string) ($result['error'] ?? '');
         }
+
+        $eventType = match ($stepStatus) {
+            'cancelled' => 'chat.action_cancelled',
+            'confirmed' => 'chat.action_confirmed',
+            default     => 'chat.action_failed',
+        };
+        (new \App\Libraries\AgentActivityService())->log($tenantId, 'user', $userId, $eventType, $stepNote, null, null, ['action_token_hint' => substr($token, 0, 8)]);
 
         if ($sessionUuid !== '') {
             $historySvc = new AiChatHistoryService();

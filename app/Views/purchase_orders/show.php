@@ -10,6 +10,7 @@ $badge  = match ($po['status']) {
 };
 $sourceLabel = match ($po['source']) {
     'agent' => 'Usulan rapat pagi agen',
+    'agent_auto' => 'Dibuat otomatis oleh agen (di bawah batas otonomi)',
     'chat'  => 'Asisten AI',
     default => 'Manual',
 };

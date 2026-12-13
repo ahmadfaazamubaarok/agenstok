@@ -76,7 +76,10 @@ $formId = 'agentProposal_' . $p['uuid'];
                 <input type="hidden" name="return_to" value="<?= esc($returnTo) ?>">
                 <button type="submit" class="btn btn-outline">Tolak</button>
             </form>
-            <span class="stoq-agent-hint">Menyetujui hanya membuat pesanan. Stok bertambah saat barang diterima.</span>
+            <span class="stoq-agent-hint">
+                <?php if (! empty($payload['autonomy_note'])): ?><?= esc($payload['autonomy_note']) ?> <?php endif; ?>
+                Menyetujui hanya membuat pesanan. Stok bertambah saat barang diterima.
+            </span>
         </div>
 
     <?php elseif ($p['kind'] === 'anomaly'): ?>
