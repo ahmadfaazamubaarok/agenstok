@@ -28,9 +28,10 @@ services:
       MYSQL_PASSWORD: stoq_dev_password
       MYSQL_ROOT_PASSWORD: stoq_root_password
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - stoq_mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pstoq_root_password"]
       interval: 5s

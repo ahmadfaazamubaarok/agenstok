@@ -191,6 +191,12 @@ class TenantDashboardService
             ->get()
             ->getRowArray() !== null;
 
+        $hasAgentSettings = $db->table('agent_settings')
+            ->select('tenant_id')
+            ->where('tenant_id', $tid)
+            ->get()
+            ->getRowArray() !== null;
+
         $steps = [
             [
                 'key'         => 'warehouse',
@@ -231,6 +237,14 @@ class TenantDashboardService
                 'url'         => '/users?open=create',
                 'cta'         => 'Tambah Admin',
                 'done'        => $hasTeam,
+            ],
+            [
+                'key'         => 'agent',
+                'title'       => 'Atur Otonomi Agen',
+                'description' => 'Tentukan kapan agen boleh membuat pesanan sendiri, kapan harus bertanya, dan aksi apa yang tidak boleh ia lakukan.',
+                'url'         => '/agent/settings',
+                'cta'         => 'Atur Agen',
+                'done'        => $hasAgentSettings,
             ],
         ];
 

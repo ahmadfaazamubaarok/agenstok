@@ -35,6 +35,15 @@
     </div>
 </div>
 
+<?php if ($isOwner): ?>
+    <?= view('agent/_inbox_widget', [
+        'agentPending'      => $agentPending,
+        'agentPendingCount' => $agentPendingCount,
+        'agentLastRun'      => $agentLastRun,
+        'agentImpact'       => $agentImpact,
+    ]) ?>
+<?php endif; ?>
+
 <?php if (! empty($quest)): ?>
     <?php
     $questStorageKey = 'stoq_quest_dismissed_' . \App\Libraries\TenantContext::subdomain();
