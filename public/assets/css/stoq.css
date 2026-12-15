@@ -569,7 +569,7 @@ a {
 
 .app-content {
   padding: 18px 28px 32px;
-  max-width: 1360px;
+  max-width: none;
   width: 100%;
 }
 
@@ -3939,4 +3939,455 @@ input:focus-visible {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+
+/* ===== Markas Agen AI: Kantor Virtual & Chat Terpadu ===== */
+.stoq-agent-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+    gap: var(--space-lg);
+    margin-bottom: var(--space-xl);
+    align-items: stretch;
+}
+.stoq-office-card,
+.stoq-ai-workspace-chat {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-md);
+    gap: var(--space-sm);
+    min-width: 0;
+}
+.stoq-office-topbar,
+.stoq-ai-workspace-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+}
+.stoq-office-status-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.stoq-office-pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
+    animation: stoqOfficePulse 2.2s infinite;
+    flex: none;
+}
+.stoq-office-card.is-meeting .stoq-office-pulse {
+    background: #6a5fc1;
+    box-shadow: 0 0 0 0 rgba(106, 95, 193, 0.55);
+}
+.stoq-office-card.is-busy .stoq-office-pulse {
+    background: #f59e0b;
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+}
+@keyframes stoqOfficePulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+    70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+.stoq-office-status-title,
+.stoq-ai-workspace-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-ink-deep);
+}
+.stoq-office-status-sub {
+    font-size: 12px;
+    color: var(--color-ink-muted);
+}
+.stoq-office-controls {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.stoq-office-stage-wrap {
+    width: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--color-hairline-cloud);
+    background: var(--color-surface-canvas);
+}
+.stoq-office-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    color: var(--color-ink-deep);
+}
+.stoq-office-floor { fill: var(--color-surface-canvas); }
+.stoq-office-zone-box {
+    fill: var(--color-surface-light);
+    stroke: var(--color-hairline-cloud);
+    stroke-width: 1.4;
+}
+.stoq-office-zone-box.is-meeting-zone { stroke-dasharray: 5 4; }
+.stoq-office-zone-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    fill: var(--color-ink-muted);
+}
+.stoq-office-desk {
+    fill: var(--color-surface-canvas);
+    stroke: var(--color-hairline-cloud);
+    stroke-width: 1.2;
+}
+.stoq-office-monitor { fill: #334155; }
+.stoq-office-chair {
+    fill: var(--color-surface-canvas);
+    stroke: var(--color-hairline-cloud);
+    stroke-width: 1.5;
+}
+.stoq-office-meeting-table {
+    fill: #c2ef4e;
+    stroke: #65a30d;
+    stroke-width: 1.5;
+}
+.stoq-office-table-tag {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    fill: #150f23;
+}
+.stoq-office-rack-card {
+    fill: var(--color-surface-canvas);
+    stroke: var(--color-hairline-cloud);
+    stroke-width: 1.2;
+}
+.stoq-office-rack-code {
+    font-size: 10px;
+    font-weight: 700;
+    fill: var(--color-accent-violet);
+}
+.stoq-office-rack-name {
+    font-size: 12px;
+    font-weight: 600;
+    fill: var(--color-ink-deep);
+}
+.stoq-office-crate {
+    fill: #cbd5e1;
+    stroke: #64748b;
+    stroke-width: 1;
+}
+.stoq-office-crate.is-accent {
+    fill: #c2ef4e;
+    stroke: #65a30d;
+}
+.stoq-office-rack-flash {
+    fill: #c2ef4e;
+    fill-opacity: 0;
+    stroke: #65a30d;
+    stroke-width: 0;
+    pointer-events: none;
+    transition: fill-opacity 0.25s ease, stroke-width 0.25s ease;
+}
+.stoq-office-rack.is-active .stoq-office-rack-flash {
+    fill-opacity: 0.24;
+    stroke-width: 2.5;
+}
+.stoq-office-char {
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    cursor: default;
+}
+.stoq-office-char-body {
+    animation: stoqCharIdle 2.8s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.stoq-office-char.is-restock .stoq-office-char-body { animation-delay: 0.4s; }
+.stoq-office-char.is-audit .stoq-office-char-body { animation-delay: 0.9s; }
+.stoq-office-char.is-logistics .stoq-office-char-body { animation-delay: 1.3s; }
+.stoq-office-char.is-talking .stoq-office-char-body {
+    animation: stoqCharTalk 0.45s ease-in-out infinite alternate;
+}
+@keyframes stoqCharIdle {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-2.5px); }
+}
+@keyframes stoqCharTalk {
+    from { transform: translateY(0px) scale(1); }
+    to { transform: translateY(-4px) scale(1.04); }
+}
+.stoq-office-char-name {
+    font-size: 10px;
+    font-weight: 700;
+    fill: var(--color-ink-deep);
+}
+.stoq-office-bubble {
+    opacity: 0.92;
+    transition: opacity 0.2s ease;
+}
+.stoq-office-bubble-bg {
+    fill: var(--color-primary);
+    stroke: rgba(255, 255, 255, 0.18);
+    stroke-width: 1;
+}
+.stoq-office-bubble-text {
+    font-size: 9.5px;
+    font-weight: 600;
+    fill: #ffffff;
+}
+.stoq-office-moving-box {
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.95s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.stoq-office-moving-box.is-visible {
+    opacity: 1;
+}
+.stoq-office-box-label {
+    font-size: 9px;
+    font-weight: 800;
+    fill: var(--color-ink-deep);
+}
+.stoq-office-roster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    font-size: 12px;
+    color: var(--color-ink-muted);
+    padding-top: 2px;
+}
+.stoq-office-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.stoq-office-role strong { color: var(--color-ink-deep); }
+.stoq-office-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.stoq-ai-workspace-chat {
+    height: 510px;
+}
+.stoq-ai-workspace-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-sm) 2px;
+}
+:root[data-theme="dark"] .stoq-office-crate { fill: #475569; stroke: #94a3b8; }
+:root[data-theme="dark"] .stoq-office-crate.is-accent { fill: #c2ef4e; stroke: #84cc16; }
+:root[data-theme="dark"] .stoq-office-bubble-bg { fill: #1e293b; stroke: #475569; }
+
+@media (max-width: 1080px) {
+    .stoq-agent-workspace {
+        grid-template-columns: 1fr;
+    }
+    .stoq-ai-workspace-chat {
+        height: 460px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .stoq-office-char,
+    .stoq-office-moving-box,
+    .stoq-office-char-body,
+    .stoq-office-pulse {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* ===== Markas Agen AI: Full-Page 3D & Side Chat Panel ===== */
+.stoq-agent-stage-full {
+    margin-bottom: var(--space-lg);
+}
+.stoq-office-card--full {
+    padding: var(--space-md);
+}
+.stoq-office-3d-wrap {
+    position: relative;
+    width: 100%;
+    height: clamp(440px, calc(100vh - 225px), 720px);
+    min-height: 420px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--color-hairline-cloud);
+    background: radial-gradient(circle at 50% 25%, #f8fafc 0%, #e2e8f0 100%);
+}
+:root[data-theme="dark"] .stoq-office-3d-wrap {
+    background: radial-gradient(circle at 50% 25%, #1e1b2e 0%, #0f172a 100%);
+}
+.stoq-office-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    cursor: grab;
+}
+.stoq-office-canvas:active {
+    cursor: grabbing;
+}
+.stoq-office-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+.stoq-office-label-tag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+    will-change: transform;
+}
+.stoq-office-label-bubble {
+    background: rgba(21, 15, 35, 0.88);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+.stoq-office-label-name {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--color-ink-deep);
+    background: rgba(255, 255, 255, 0.85);
+    padding: 1px 6px;
+    border-radius: 6px;
+}
+:root[data-theme="dark"] .stoq-office-label-name {
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+}
+.stoq-office-rack-tag {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(106, 95, 193, 0.9);
+    color: #ffffff;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.stoq-office-rack-tag.is-active {
+    background: #c2ef4e;
+    color: #150f23;
+}
+.stoq-office-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: var(--space-lg);
+    color: var(--color-ink-muted);
+    font-size: 14px;
+}
+.stoq-office-fallback[hidden] {
+    display: none;
+}
+
+/* Side Panel Chat */
+.stoq-ai-sidepanel-fab {
+    position: fixed;
+    right: 20px;
+    bottom: 24px;
+    z-index: 48;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: var(--color-primary);
+    color: #c2ef4e;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(21, 15, 35, 0.32);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.stoq-ai-sidepanel-fab:hover {
+    transform: translateY(-2px);
+}
+.stoq-ai-sidepanel-fab.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(20px);
+}
+.stoq-ai-sidepanel {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(420px, calc(100vw - 24px));
+    z-index: 55;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    border-radius: 18px;
+    background: var(--color-surface-light);
+    border: 1px solid var(--color-hairline-cloud);
+    box-shadow: -12px 0 40px rgba(15, 23, 42, 0.22);
+    transform: translateX(calc(100% + 28px));
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stoq-ai-sidepanel.is-open {
+    transform: translateX(0);
+}
+@media (max-width: 767px) {
+    .stoq-ai-sidepanel-fab {
+        bottom: 84px;
+        right: 14px;
+    }
+    .stoq-office-3d-wrap {
+        height: 380px;
+        min-height: 340px;
+    }
+}
+
+/* Docked Right Side Chat Panel + 3D Stage Grid */
+.stoq-agent-3d-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+    align-items: stretch;
+}
+.stoq-agent-3d-workspace .stoq-agent-stage-full {
+    margin-bottom: 0;
+    min-width: 0;
+}
+.stoq-ai-sidepanel.is-docked {
+    position: static;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    height: clamp(540px, calc(100vh - 135px), 820px);
+    transform: none;
+    box-shadow: none;
+    z-index: 1;
+}
+@media (max-width: 1080px) {
+    .stoq-agent-3d-workspace {
+        grid-template-columns: 1fr;
+    }
+    .stoq-ai-sidepanel.is-docked {
+        height: 460px;
+    }
 }

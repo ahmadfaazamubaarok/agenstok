@@ -92,7 +92,7 @@ class AiActionService
         $actionType = (string) ($record['action_type'] ?? '');
         $payload    = is_array($record['payload'] ?? null) ? $record['payload'] : [];
 
-        return match ($actionType) {
+        $result = match ($actionType) {
             'stock_transaction'      => $this->executeStockTransaction($userId, $tenantId, $payload),
             'update_min_stock'       => $this->executeUpdateMinStock($userId, $tenantId, $payload),
             'create_product'         => $this->executeCreateProduct($userId, $payload),
@@ -108,6 +108,17 @@ class AiActionService
             'restock_plan'           => $this->executeRestockPlan($userId, $tenantId, $payload, $itemOverrides),
             default                  => ['ok' => false, 'error' => 'Jenis aksi tidak dikenal.'],
         };
+
+        if ($result['ok'] ?? false) {
+            $result['action_type'] = $actionType;
+            $result['meta']        = [
+                'warehouse_id' => (int) ($payload['warehouse_id'] ?? 0),
+                'tx_type'      => (string) ($payload['type'] ?? ''),
+                'item_count'   => is_array($payload['items'] ?? null) ? count($payload['items']) : 1,
+            ];
+        }
+
+        return $result;
     }
 
     /**

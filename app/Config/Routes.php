@@ -81,6 +81,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('inventory/min-stock', 'InventoryController::updateMinStock');
 
         // Inbox Persetujuan agen (rapat pagi)
+        $routes->get('agent', 'AgentInboxController::index');
         $routes->get('agent/inbox', 'AgentInboxController::index');
         $routes->post('agent/run', 'AgentInboxController::run');
         $routes->get('agent/activity', 'AgentInboxController::activity');
@@ -127,5 +128,6 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->delete('api/ai/sessions/(:segment)', 'AiAgentController::deleteSession/$1');
         $routes->post('api/ai/chat', 'AiAgentController::chat');
         $routes->post('api/ai/confirm', 'AiAgentController::confirm');
+        $routes->get('api/ai/office-state', 'AiAgentController::officeState');
     });
 });
