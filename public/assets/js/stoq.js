@@ -1519,7 +1519,7 @@
                     var next = plan.steps.find(function (s) { return s.status === 'pending'; });
                     if (next && plan.status === 'running') {
                         next.status = 'running';
-                        emitAiEvent({ type: 'plan:step-start', plan_uuid: plan.uuid, index: next.index, title: next.title, total: plan.steps.length });
+                        emitAiEvent({ type: 'plan:step-start', plan_uuid: plan.uuid, index: next.index, title: next.title, total: plan.steps.length, plan: plan });
                     }
                     updatePlanCard(card, plan);
 
@@ -1536,7 +1536,8 @@
                             index: r.data.ran_index,
                             steps: Array.isArray(r.data.steps) ? r.data.steps : [],
                             pending_actions: Array.isArray(r.data.pending_actions) ? r.data.pending_actions : [],
-                            status: r.data.plan ? r.data.plan.status : ''
+                            status: r.data.plan ? r.data.plan.status : '',
+                            plan: r.data.plan || null
                         });
                     }
                     var nowPlan = card._plan;

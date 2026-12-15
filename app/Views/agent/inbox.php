@@ -22,7 +22,7 @@ $limit     = (int) $val('auto_restock_limit');
     </form>
 </div>
 
-<div class="stoq-agent-3d-workspace">
+<div class="stoq-agent-3d-workspace" id="stoqAgentWorkspace">
     <div class="stoq-agent-stage-full">
         <?= view('agent/_office_stage', ['warehouses' => $warehouses, 'pending' => $pending, 'lastRun' => $lastRun]) ?>
     </div>

@@ -61,6 +61,7 @@ class AgentInboxController extends BaseController
                 ->orderBy('name', 'ASC')
                 ->get(6)
                 ->getResultArray();
+            $warehouses = $this->attachStockHealth($tenantId, $warehouses);
         }
 
         $titles = [
@@ -84,6 +85,47 @@ class AgentInboxController extends BaseController
             'settings'   => (new AgentSettingsService())->get($tenantId),
             'warehouses' => $warehouses,
         ]);
+    }
+
+    /**
+     * Ringkasan kondisi stok per gudang untuk kantor 3D: jumlah produk aktif, yang habis, dan yang menipis.
+     *
+     * @param list<array<string, mixed>> $warehouses
+     * @return list<array<string, mixed>>
+     */
+    private function attachStockHealth(int $tenantId, array $warehouses): array
+    {
+        $ids = array_map(static fn (array $w): int => (int) $w['id'], $warehouses);
+        if ($ids === []) {
+            return $warehouses;
+        }
+
+        $rows = Database::connect()->table('warehouses w')
+            ->select('w.id, COUNT(p.id) AS total_products')
+            ->select('SUM(CASE WHEN COALESCE(ws.quantity, 0) <= 0 THEN 1 ELSE 0 END) AS out_count', false)
+            ->select('SUM(CASE WHEN COALESCE(ws.quantity, 0) > 0 AND COALESCE(ws.min_stock, p.default_min_stock) > 0 AND COALESCE(ws.quantity, 0) <= COALESCE(ws.min_stock, p.default_min_stock) THEN 1 ELSE 0 END) AS low_count', false)
+            ->join('products p', 'p.tenant_id = w.tenant_id AND p.archived_at IS NULL')
+            ->join('warehouse_stocks ws', 'ws.tenant_id = w.tenant_id AND ws.warehouse_id = w.id AND ws.product_id = p.id', 'left')
+            ->where('w.tenant_id', $tenantId)
+            ->whereIn('w.id', $ids)
+            ->groupBy('w.id')
+            ->get()
+            ->getResultArray();
+
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[(int) $row['id']] = $row;
+        }
+
+        foreach ($warehouses as &$w) {
+            $h          = $byId[(int) $w['id']] ?? [];
+            $w['total'] = (int) ($h['total_products'] ?? 0);
+            $w['out']   = (int) ($h['out_count'] ?? 0);
+            $w['low']   = (int) ($h['low_count'] ?? 0);
+        }
+        unset($w);
+
+        return $warehouses;
     }
 
     public function saveSettings(): RedirectResponse

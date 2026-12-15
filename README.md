@@ -13,7 +13,10 @@ Agenstok membantu UMKM dan distributor mengelola stok di banyak gudang. Asisten 
 - **Tingkat otonomi yang diatur Owner.** Halaman **Otonomi Agen** menentukan pembagian peran manusia dan AI: restock *selalu minta persetujuan*, *buat pesanan otomatis di bawah batas biaya* (mis. Rp 300.000), atau *nonaktif*; deteksi transaksi janggal dan stok tidak bergerak bisa dimatikan; aksi berisiko lewat chat (stok opname, ubah master data, arsip, reversal) bisa dilarang sama sekali. Larangan ini ditegakkan di server, bukan hanya di prompt. Agen tidak pernah menambah stok sendiri, bahkan dalam mode otomatis.
 - **Aktivitas & dampak agen.** Halaman **Aktivitas Agen** mencatat semua yang dikerjakan agen (rapat, usulan, pesanan otomatis, draft chat) dan semua keputusan manusia, lengkap dengan filter. Angka dampak 30 hari terakhir: produk kritis yang sudah dipesan, persentase usulan disetujui, pesanan dari agen, dan perkiraan waktu yang dihemat (asumsi perhitungannya ditampilkan terbuka).
 - **Pratinjau dampak sebelum menyetujui.** Setiap usulan restock menampilkan stok sebelum → sesudah, cukup untuk berapa hari, dan total biaya; ikut berubah saat jumlah atau pilihan produk diubah.
-- **Asisten AI agentic (Gemini *function calling*).** 24 *tool*: 11 *tool* baca (cek stok per gudang, stok menipis, kartu stok, pergerakan stok, transaksi terbaru, rekomendasi restock, dan lainnya) dan 13 *tool* `prepare_*` untuk menyiapkan draft perubahan data. Agen menjalankan hingga 5 putaran pemanggilan *tool* secara berurutan untuk satu perintah.
+- **Rencana kerja bertahap (*task decomposition* yang terlihat).** Untuk permintaan besar, misalnya *"siapkan stok Gudang Cabang untuk 2 minggu ke depan"*, agen tidak langsung bertindak. Ia menyusun rencana 2–6 langkah (tool `propose_plan`), lalu pengguna mencoret langkah yang tidak perlu dan menekan **Jalankan rencana**. Langkah dijalankan satu per satu dengan hasil langkah sebelumnya sebagai konteks. Status tiap langkah tampil langsung (menunggu → dikerjakan → selesai), dan langkah yang mengubah data berhenti di gerbang persetujuan draft. Rencana tersimpan di database, bisa dihentikan, dicoba ulang bila gagal, dan tetap ada saat halaman dibuka ulang.
+- **Tombol "Tanya Agen" di setiap halaman.** Detail produk, transaksi, pesanan, laporan, kartu stok, stok gudang (produk menipis/habis), dan kartu usulan agen punya tombol yang langsung membuka chat dengan pertanyaan sesuai halaman, misalnya *"Kenapa agen mengusulkan ini?"* atau *"Hitung restock Gula Aren di Gudang Cabang"*.
+- **Markas Agen AI 3D.** Kantor virtual (Three.js) tempat tim agen terlihat bekerja: manajer, staf stok, staf audit, dan logistik bergerak sesuai perintah chat dan langkah rencana yang sedang berjalan. Isi rak dan lampu status mengikuti kondisi stok asli tiap gudang, forklift mengantar box saat transaksi disetujui, dan papan rapat menampilkan jumlah usulan atau rencana yang sedang dikerjakan.
+- **Asisten AI agentic (Gemini *function calling*).** 25 *tool*: 11 *tool* baca (cek stok per gudang, stok menipis, kartu stok, pergerakan stok, transaksi terbaru, rekomendasi restock, dan lainnya), 13 *tool* `prepare_*` untuk menyiapkan draft perubahan data, dan 1 *tool* `propose_plan` untuk menyusun rencana bertahap. Agen menjalankan hingga 5 putaran pemanggilan *tool* secara berurutan untuk satu perintah.
 - **Rekomendasi restock berbasis data.** Agen menghitung rata-rata barang keluar per hari, perkiraan sisa hari sebelum stok habis, dan jumlah yang perlu dibeli (dikurangi barang yang sudah dipesan) beserta estimasi biayanya.
 - **Gerbang persetujuan (*human-in-the-loop*).** Setiap perubahan data dari AI muncul sebagai kartu draft yang harus disetujui. Draft chat memakai token sekali pakai yang kedaluwarsa dalam 5 menit, terikat ke pengguna dan tenant, dan izin pengguna dicek ulang saat aksi dieksekusi.
 - **Jejak langkah agen.** Panel AI menampilkan setiap *tool* yang dipanggil agen beserta argumennya dan statusnya (berhasil, ditolak, atau draft yang menunggu persetujuan). Jejak ini juga tersimpan di riwayat percakapan.
@@ -173,6 +176,16 @@ docker compose down
    ```
 
 4. Kartu draft muncul berisi ringkasan transaksi. Periksa isinya, lalu klik **Konfirmasi & Simpan** untuk menyimpan, atau **Batal** untuk membatalkan. Tidak ada data yang berubah sebelum Anda mengonfirmasi.
+
+### C. Rencana kerja bertahap
+
+1. Buka menu **Agen AI**, lalu ketik di panel **Chat Tim Agen**:
+
+   > Siapkan stok Gudang Cabang untuk 2 minggu ke depan: cek stoknya, bandingkan dengan Gudang Pusat, lalu siapkan pesanan untuk yang kurang.
+
+2. Agen membalas dengan **kartu rencana** berisi 3–6 langkah. Hapus centang langkah yang tidak perlu, lalu klik **Jalankan rencana**.
+3. Langkah dikerjakan satu per satu. Hasil tiap langkah dan jejak *tool*-nya muncul di kartu, sementara staf di kantor 3D berjalan ke rak gudang yang sedang diperiksa.
+4. Pada langkah yang menyiapkan pesanan, rencana berhenti dan menampilkan draft. Setujui draft untuk membuat PO, dan rencana lanjut sampai selesai.
 
 Contoh perintah lain:
 

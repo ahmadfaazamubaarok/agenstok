@@ -4477,9 +4477,29 @@ input:focus-visible {
     white-space: nowrap;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
 }
+.stoq-office-rack-tag.is-warn {
+    background: rgba(217, 119, 6, 0.92);
+}
+.stoq-office-rack-tag.is-alert {
+    background: rgba(220, 38, 38, 0.92);
+}
 .stoq-office-rack-tag.is-active {
     background: #c2ef4e;
     color: #150f23;
+}
+.stoq-office-label-bubble {
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+@media (max-width: 640px) {
+    .stoq-office-rack-tag-name { display: none; }
+    .stoq-office-rack-tag { font-size: 9px; padding: 1px 5px; }
+    .stoq-office-label-tag:not(.is-talking) .stoq-office-label-bubble { display: none; }
+    .stoq-office-label-bubble { font-size: 10px; padding: 2px 7px; }
+    .stoq-office-label-name { font-size: 9px; }
+}
+.stoq-office-label-tag.is-talking .stoq-office-label-bubble {
+    background: var(--color-accent-violet, #6a5fc1);
+    transform: scale(1.06);
 }
 .stoq-office-fallback {
     position: absolute;
@@ -4621,4 +4641,156 @@ input:focus-visible {
 }
 @media print {
     .btn-ask-agent { display: none !important; }
+}
+
+/* ===== Markas Agen AI: layar penuh (3D + chat berdampingan) ===== */
+html.stoq-office-fs-lock,
+html.stoq-office-fs-lock body {
+    overflow: hidden;
+}
+html.stoq-office-fs-lock .stoq-bottom-nav,
+html.stoq-office-fs-lock .stoq-theme-toggle-btn {
+    display: none !important;
+}
+.stoq-agent-3d-workspace.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    margin: 0;
+    padding: 12px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 440px);
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--color-surface-subtle, #f7f7fa);
+    height: 100vh;
+    height: 100dvh;
+}
+.stoq-agent-3d-workspace.is-fullscreen .stoq-agent-stage-full,
+.stoq-agent-3d-workspace.is-fullscreen .stoq-office-card {
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+}
+.stoq-agent-3d-workspace.is-fullscreen .stoq-office-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+.stoq-agent-3d-workspace.is-fullscreen .stoq-office-3d-wrap {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+.stoq-agent-3d-workspace.is-fullscreen .stoq-ai-sidepanel.is-docked {
+    height: 100%;
+    min-height: 0;
+}
+@media (max-width: 760px) {
+    .stoq-agent-3d-workspace.is-fullscreen {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr);
+        padding: 8px;
+        gap: 8px;
+    }
+    .stoq-agent-3d-workspace.is-fullscreen .stoq-office-roster { display: none; }
+}
+
+/* ===== Markas Agen AI: tur ===== */
+.stoq-office-tour {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: 5;
+    width: min(380px, calc(100% - 32px));
+    background: var(--color-surface-light, #fff);
+    border: 1px solid var(--color-hairline-cool, #cfcfdb);
+    border-left: 4px solid var(--color-accent-violet, #6a5fc1);
+    border-radius: 14px;
+    padding: 14px 16px 12px;
+    box-shadow: 0 16px 40px rgba(21, 15, 35, 0.25);
+    animation: stoqTourIn 0.25s ease;
+}
+.stoq-office-tour[hidden] { display: none; }
+@keyframes stoqTourIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+.stoq-office-tour-step {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-accent-violet, #6a5fc1);
+}
+.stoq-office-tour-title {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-ink-deep, #1f1633);
+    margin-top: 2px;
+}
+.stoq-office-tour-text {
+    margin: 6px 0 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-ink, #1f1633);
+}
+.stoq-office-tour-dots {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+.stoq-office-tour-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--color-hairline-cool, #cfcfdb);
+    transition: width 0.2s ease, background 0.2s ease;
+}
+.stoq-office-tour-dots span.is-active {
+    width: 20px;
+    background: var(--color-accent-violet, #6a5fc1);
+}
+.stoq-office-tour-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.stoq-office-tour-btn { position: relative; }
+.stoq-office-tour-btn.is-new::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-accent-pink, #fa7faa);
+    box-shadow: 0 0 0 0 rgba(250, 127, 170, 0.6);
+    animation: stoqTourPing 1.8s infinite;
+}
+@keyframes stoqTourPing {
+    0% { box-shadow: 0 0 0 0 rgba(250, 127, 170, 0.55); }
+    70% { box-shadow: 0 0 0 8px rgba(250, 127, 170, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(250, 127, 170, 0); }
+}
+.stoq-ai-sidepanel.is-tour-highlight {
+    outline: 3px solid var(--color-accent-violet, #6a5fc1);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 8px rgba(106, 95, 193, 0.18);
+    transition: box-shadow 0.25s ease, outline-color 0.25s ease;
+}
+@media (max-width: 640px) {
+    .stoq-office-tour {
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        width: auto;
+        padding: 10px 12px;
+    }
+    .stoq-office-tour-text { font-size: 12px; margin: 4px 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .stoq-office-tour,
+    .stoq-office-tour-btn.is-new::after { animation: none; }
 }
