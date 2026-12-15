@@ -21,6 +21,9 @@ class StockService
 
     public function __construct(?PermissionService $permissions = null, ?ActivityLogger $logger = null)
     {
+        // Pesan error (mis. "stok tidak mencukupi") memakai format_id_number dari helper ini.
+        helper('format');
+
         $this->permissions = $permissions ?? new PermissionService();
         $this->logger      = $logger ?? new ActivityLogger();
     }
@@ -539,7 +542,12 @@ class StockService
                     || str_contains($msg, 'Deadlock')
                     || str_contains($msg, 'Lock wait timeout');
 
-                if (! $isLockError || $attempt === self::MAX_DEADLOCK_RETRIES) {
+                if (! $isLockError) {
+                    log_message('error', 'StockService gagal: ' . get_class($e) . ': ' . $msg);
+
+                    return ['ok' => false, 'error' => 'Transaksi gagal diproses. Silakan coba lagi atau hubungi admin.'];
+                }
+                if ($attempt === self::MAX_DEADLOCK_RETRIES) {
                     return ['ok' => false, 'error' => 'Transaksi gagal diproses karena antrean kunci database. Silakan coba lagi.'];
                 }
 
