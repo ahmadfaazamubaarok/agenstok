@@ -515,4 +515,84 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $this->assertSame(1, $impact['runs']);
         $this->assertSame(AgentImpactService::MINUTES_PER_RUN + AgentImpactService::MINUTES_PER_ORDER, $impact['minutes_saved']);
     }
+
+    public function testStockOpnameViaAiCanBeConfirmed(): void
+    {
+        $registry = new AiToolRegistry();
+
+        $invalid = $registry->execute('prepare_stock_transaction', [
+            'type'         => 'adjustment',
+            'warehouse_id' => $this->warehouseId,
+            'reason'       => 'asal-asalan',
+            'items'        => [['product_id' => $this->products['A'], 'qty' => 7]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertArrayHasKey('error', $invalid);
+
+        // Tanpa alasan dari pengguna: default stock_opname, dan alasannya tampil di kartu draft.
+        $draft = $registry->execute('prepare_stock_transaction', [
+            'type'         => 'adjustment',
+            'warehouse_id' => $this->warehouseId,
+            'items'        => [['product_id' => $this->products['A'], 'qty' => 7]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertSame('pending_confirmation', $draft['status'] ?? '', (string) ($draft['error'] ?? ''));
+        $this->assertContains('Alasan: Stok Opname', $draft['pending_action']['summary_lines']);
+
+        $res = (new AiActionService())->resolve($this->ownerId, $this->tenantId, $draft['pending_action']['token'], 'confirm');
+        $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        $this->assertSame('7.000', $this->stockOf('A'));
+
+        $tx = $this->db->table('stock_transactions')->where('tenant_id', $this->tenantId)->where('type', 'adjustment')->get()->getRowArray();
+        $this->assertSame('stock_opname', $tx['reason']);
+    }
+
+    public function testReversalViaAiUsesTransactionNumber(): void
+    {
+        $registry = new AiToolRegistry();
+
+        // Gemini harus bisa melihat nomor transaksi dari daftar transaksi terbaru.
+        $recent = $registry->execute('list_recent_transactions', ['type' => 'out'], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertNotEmpty($recent['items']);
+        $outC = array_values(array_filter($recent['items'], fn (array $t): bool => $t['status'] === 'posted'
+            && $this->db->table('stock_transaction_items i')
+                ->join('stock_transactions t', 't.id = i.transaction_id')
+                ->where('t.transaction_no', $t['transaction_no'])
+                ->where('i.product_id', $this->products['C'])
+                ->countAllResults() > 0))[0];
+        $this->assertMatchesRegularExpression('/^OUT-\d{6}-\d{4}$/', $outC['transaction_no']);
+
+        $draft = $registry->execute('prepare_reverse_transaction', [
+            'transaction_no' => $outC['transaction_no'],
+            'reason_notes'   => 'Salah input jumlah',
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertSame('pending_confirmation', $draft['status'] ?? '', (string) ($draft['error'] ?? ''));
+
+        $res = (new AiActionService())->resolve($this->ownerId, $this->tenantId, $draft['pending_action']['token'], 'confirm');
+        $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        $this->assertStringContainsString($outC['transaction_no'], (string) $res['message']);
+        $this->assertSame('100.000', $this->stockOf('C'));
+
+        // Transaksi yang sudah dibatalkan tidak bisa dibatalkan lagi.
+        $again = $registry->execute('prepare_reverse_transaction', [
+            'transaction_no' => $outC['transaction_no'],
+            'reason_notes'   => 'Coba lagi',
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertStringContainsString('sudah dibatalkan', (string) ($again['error'] ?? ''));
+
+        $missing = $registry->execute('prepare_reverse_transaction', [
+            'transaction_no' => 'OUT-000000-9999',
+            'reason_notes'   => 'Tidak ada',
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertStringContainsString('tidak ditemukan', (string) ($missing['error'] ?? ''));
+    }
+
+    public function testStockOutAboveAvailableShowsInsufficientStockMessage(): void
+    {
+        $res = (new StockService())->post($this->ownerId, 'out', $this->warehouseId, [
+            ['product_id' => $this->products['A'], 'quantity' => '999'],
+        ], [], $this->tenantId);
+
+        $this->assertFalse($res['ok']);
+        $this->assertStringContainsString('tidak mencukupi', (string) $res['error']);
+        $this->assertSame('10.000', $this->stockOf('A'));
+    }
 }

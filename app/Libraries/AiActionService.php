@@ -320,7 +320,7 @@ class AiActionService
     {
         $txId   = (int) ($payload['transaction_id'] ?? 0);
         $reason = (string) ($payload['reason_notes'] ?? '');
-        $ref    = (string) ($payload['reference_number'] ?? ('#' . $txId));
+        $ref    = (string) ($payload['transaction_no'] ?? $payload['reference_number'] ?? ('#' . $txId));
 
         $res = (new StockService())->reverse($userId, $txId, $reason, $tenantId);
         if (! ($res['ok'] ?? false)) {

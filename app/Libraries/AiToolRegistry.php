@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use App\Enums\AdjustmentReason;
 use App\Enums\TransactionType;
 use App\Enums\UserRole;
 use Config\Database;
@@ -267,6 +268,10 @@ class AiToolRegistry
                             'type'        => 'STRING',
                             'description' => 'Catatan transaksi (opsional).',
                         ],
+                        'reason' => [
+                            'type'        => 'STRING',
+                            'description' => 'Khusus adjustment: alasan penyesuaian, salah satu dari ' . implode(', ', AdjustmentReason::ALL) . '. Default stock_opname bila pengguna tidak menyebutkan.',
+                        ],
                         'items' => [
                             'type'        => 'ARRAY',
                             'description' => 'Daftar item transaksi.',
@@ -531,14 +536,14 @@ class AiToolRegistry
 
             $declarations[] = [
                 'name'        => 'prepare_reverse_transaction',
-                'description' => 'Siapkan DRAFT pembatalan (reversal) transaksi stok berdasarkan reference_number atau transaction_id untuk dikonfirmasi Owner.',
+                'description' => 'Siapkan DRAFT pembatalan (reversal) transaksi stok untuk dikonfirmasi Owner. Gunakan transaction_no dari list_recent_transactions (mis. OUT-202612-0016); nomor dokumen luar (reference_no, mis. nomor surat jalan) juga diterima.',
                 'parameters'  => [
                     'type'       => 'OBJECT',
                     'properties' => [
-                        'reference_number' => ['type' => 'STRING', 'description' => 'Nomor referensi transaksi (mis. IN-202612-0001).'],
-                        'reason_notes'     => ['type' => 'STRING', 'description' => 'Alasan pembatalan/reversal wajib diisi.'],
+                        'transaction_no' => ['type' => 'STRING', 'description' => 'Nomor transaksi (mis. IN-202612-0001) atau nomor dokumen luar (reference_no).'],
+                        'reason_notes'   => ['type' => 'STRING', 'description' => 'Alasan pembatalan/reversal wajib diisi.'],
                     ],
-                    'required' => ['reference_number', 'reason_notes'],
+                    'required' => ['transaction_no', 'reason_notes'],
                 ],
             ];
         }
@@ -811,7 +816,9 @@ class AiToolRegistry
         return [
             'total' => $res['total'] ?? 0,
             'items' => array_map(static fn (array $t): array => [
-                'reference_number' => (string) ($t['reference_number'] ?? ''),
+                'transaction_no'   => (string) ($t['transaction_no'] ?? ''),
+                'reference_no'     => (string) ($t['reference_no'] ?? ''),
+                'status'           => (string) ($t['status'] ?? ''),
                 'type'             => (string) ($t['type'] ?? ''),
                 'transaction_date' => (string) ($t['transaction_date'] ?? ''),
                 'warehouse_name'   => (string) ($t['warehouse_name'] ?? ''),
@@ -1004,6 +1011,16 @@ class AiToolRegistry
         $rawItems    = is_array($args['items'] ?? null) ? $args['items'] : [];
         $txDate      = trim((string) ($args['transaction_date'] ?? date('Y-m-d')));
         $notes       = trim((string) ($args['notes'] ?? ''));
+        $reason      = null;
+        if ($type === TransactionType::ADJUSTMENT) {
+            $reason = trim((string) ($args['reason'] ?? ''));
+            if ($reason === '') {
+                $reason = AdjustmentReason::STOCK_OPNAME;
+            }
+            if (! in_array($reason, AdjustmentReason::ALL, true)) {
+                return ['error' => 'Alasan penyesuaian harus salah satu dari: ' . implode(', ', AdjustmentReason::ALL) . '.'];
+            }
+        }
 
         $permMap = [
             TransactionType::IN         => 'stock.in',
@@ -1092,6 +1109,9 @@ class AiToolRegistry
             $summaryLines[]  = '• ' . $prod['name'] . ' (' . $prod['sku'] . ') — ' . $qtyLabel . ' ' . $prod['unit_name'] . $priceText;
         }
 
+        if ($reason !== null) {
+            $summaryLines[] = 'Alasan: ' . (AdjustmentReason::labels()[$reason] ?? $reason);
+        }
         if ($notes !== '') {
             $summaryLines[] = 'Catatan: ' . $notes;
         }
@@ -1115,6 +1135,7 @@ class AiToolRegistry
                 'meta'         => [
                     'transaction_date' => $txDate,
                     'notes'            => $notes !== '' ? $notes : null,
+                    'reason'           => $reason,
                 ],
             ]
         );
@@ -1590,37 +1611,69 @@ class AiToolRegistry
             return ['error' => 'Hanya Owner yang berhak melakukan reversal transaksi.'];
         }
 
-        $ref    = trim((string) ($args['reference_number'] ?? ''));
+        // `reference_number` diterima demi kompatibilitas dengan percakapan lama.
+        $ref    = trim((string) ($args['transaction_no'] ?? $args['reference_number'] ?? ''));
         $reason = trim((string) ($args['reason_notes'] ?? ''));
 
         if ($ref === '' || $reason === '') {
-            return ['error' => 'reference_number dan reason_notes wajib diisi.'];
+            return ['error' => 'transaction_no dan reason_notes wajib diisi.'];
         }
 
-        $tx = Database::connect()->table('stock_transactions')
-            ->select('id, reference_number, type, transaction_date, status')
+        $db = Database::connect();
+        $tx = $db->table('stock_transactions')
+            ->select('id, transaction_no, reference_no, type, transaction_date, status, warehouse_id')
             ->where('tenant_id', $tenantId)
-            ->where('reference_number', $ref)
+            ->where('transaction_no', $ref)
             ->get()
             ->getRowArray();
 
         if (! is_array($tx)) {
-            return ['error' => 'Transaksi dengan nomor referensi ' . $ref . ' tidak ditemukan.'];
+            // Cocokkan dengan nomor dokumen luar; tolak bila ambigu.
+            $matches = $db->table('stock_transactions')
+                ->select('id, transaction_no, reference_no, type, transaction_date, status, warehouse_id')
+                ->where('tenant_id', $tenantId)
+                ->where('reference_no', $ref)
+                ->get(3)
+                ->getResultArray();
+            if (count($matches) > 1) {
+                return ['error' => 'Nomor ' . $ref . ' dipakai oleh beberapa transaksi (' . implode(', ', array_column($matches, 'transaction_no')) . '). Sebutkan nomor transaksinya.'];
+            }
+            $tx = $matches[0] ?? null;
         }
+
+        if (! is_array($tx)) {
+            return ['error' => 'Transaksi dengan nomor ' . $ref . ' tidak ditemukan. Ambil transaction_no dari list_recent_transactions.'];
+        }
+        if ($tx['type'] === TransactionType::REVERSAL) {
+            return ['error' => 'Transaksi ' . $tx['transaction_no'] . ' adalah reversal dan tidak bisa dibatalkan lagi.'];
+        }
+        if ($tx['status'] !== 'posted') {
+            return ['error' => 'Transaksi ' . $tx['transaction_no'] . ' sudah dibatalkan sebelumnya.'];
+        }
+        if (! $this->permissions->hasWarehouseAccess($userId, (int) $tx['warehouse_id'], $tenantId)) {
+            return ['error' => 'Anda tidak memiliki akses ke gudang transaksi ini.'];
+        }
+
+        $typeLabels = [
+            TransactionType::IN         => 'stok masuk',
+            TransactionType::OUT        => 'stok keluar',
+            TransactionType::ADJUSTMENT => 'penyesuaian',
+        ];
 
         $pending = $this->actions->createPending(
             $userId,
             $tenantId,
             'reverse_transaction',
-            'Draft Reversal Transaksi: ' . $tx['reference_number'],
-            [
-                'No. Referensi: ' . $tx['reference_number'] . ' (' . $tx['type'] . ', ' . $tx['transaction_date'] . ')',
+            'Draft Reversal Transaksi: ' . $tx['transaction_no'],
+            array_values(array_filter([
+                'No. Transaksi: ' . $tx['transaction_no'] . ' (' . ($typeLabels[$tx['type']] ?? $tx['type']) . ', ' . $tx['transaction_date'] . ')',
+                ! empty($tx['reference_no']) ? 'No. Dokumen: ' . $tx['reference_no'] : null,
                 'Alasan Reversal: ' . $reason,
-            ],
+            ])),
             [
-                'transaction_id'   => (int) $tx['id'],
-                'reference_number' => (string) $tx['reference_number'],
-                'reason_notes'     => $reason,
+                'transaction_id' => (int) $tx['id'],
+                'transaction_no' => (string) $tx['transaction_no'],
+                'reason_notes'   => $reason,
             ]
         );
 
