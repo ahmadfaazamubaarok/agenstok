@@ -51,7 +51,7 @@ if ($isSuperAdmin) {
     if ($role === \App\Enums\UserRole::OWNER) {
         $navItems[] = [
             'url'        => '/agent/inbox',
-            'label'      => 'Inbox Agen',
+            'label'      => 'Agen AI',
             'shortLabel' => 'Agen',
             'active'     => str_starts_with($path, 'agent'),
             'badge'      => (new \App\Libraries\AgentProposalService())->countPending($tid),
@@ -193,7 +193,7 @@ $navItems[] = [
         </nav>
 
         <div class="app-sidebar-footer">
-            <?php if (! $isPlatform && in_array((string) session()->get('auth_role'), [\App\Enums\UserRole::OWNER, \App\Enums\UserRole::WAREHOUSE_ADMIN], true)): ?>
+            <?php if (! $isPlatform && ! str_starts_with($path, 'agent') && in_array((string) session()->get('auth_role'), [\App\Enums\UserRole::OWNER, \App\Enums\UserRole::WAREHOUSE_ADMIN], true)): ?>
             <button type="button" class="app-instal-pwa-btn app-ai-trigger-btn" id="stoqAiOpenBtn" aria-label="Buka Asisten AI Agenstok" title="Tanya Asisten AI (Cek Data)">
                 <svg class="app-instal-pwa-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
@@ -343,7 +343,7 @@ $navItems[] = [
     </aside>
 </div>
 
-<?php if (! $isPlatform && in_array((string) session()->get('auth_role'), [\App\Enums\UserRole::OWNER, \App\Enums\UserRole::WAREHOUSE_ADMIN], true)): ?>
+<?php if (! $isPlatform && ! str_starts_with($path, 'agent') && in_array((string) session()->get('auth_role'), [\App\Enums\UserRole::OWNER, \App\Enums\UserRole::WAREHOUSE_ADMIN], true)): ?>
 <!-- AI Assistant Drawer (Read-Only Data Check) -->
 <div class="stoq-drawer-backdrop" id="stoqAiDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="stoqAiDrawerTitle" aria-hidden="true">
     <aside class="stoq-drawer stoq-ai-drawer" id="stoqAiDrawer">

@@ -252,7 +252,54 @@ class AiAgentController extends BaseController
             'error'       => $result['error'] ?? null,
             'step_status' => $stepStatus,
             'step_note'   => $stepNote,
+            'action_type' => $result['action_type'] ?? null,
+            'action_meta' => $result['meta'] ?? null,
             'csrf_hash'   => csrf_hash(),
+        ]);
+    }
+
+    public function officeState(): ResponseInterface
+    {
+        $userId   = (int) session()->get('auth_user_id');
+        $tenantId = (int) TenantContext::id();
+
+        if ($userId <= 0 || $tenantId <= 0) {
+            return $this->unauthorizedJson();
+        }
+
+        $db           = \Config\Database::connect();
+        $warehouseIds = (new \App\Libraries\PermissionService())->getAccessibleWarehouseIds($userId, $tenantId);
+        $warehouses   = [];
+        if ($warehouseIds !== []) {
+            $warehouses = $db->table('warehouses')
+                ->select('id, code, name')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $warehouseIds)
+                ->where('archived_at IS NULL', null, false)
+                ->orderBy('name', 'ASC')
+                ->get(6)
+                ->getResultArray();
+        }
+
+        $pending = (new \App\Libraries\AgentProposalService())->listPending($tenantId, 50);
+        $counts  = ['restock' => 0, 'anomaly' => 0, 'dead_stock' => 0, 'total' => count($pending)];
+        foreach ($pending as $p) {
+            $k = (string) ($p['kind'] ?? '');
+            if (isset($counts[$k])) {
+                $counts[$k]++;
+            }
+        }
+
+        $lastRun = (new \App\Libraries\AgentBriefingService(null, false))->lastRun($tenantId);
+        $events  = (new \App\Libraries\AgentActivityService())->list($tenantId, 'all', 1, 5)['items'];
+
+        return $this->response->setJSON([
+            'ok'             => true,
+            'warehouses'     => $warehouses,
+            'pending_counts' => $counts,
+            'last_run'       => $lastRun,
+            'recent_events'  => $events,
+            'csrf_hash'      => csrf_hash(),
         ]);
     }
 

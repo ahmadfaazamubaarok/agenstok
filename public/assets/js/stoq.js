@@ -787,9 +787,13 @@
         var newSessionBtn = document.getElementById('stoqAiNewSessionBtn');
         var historyToggleBtn = document.getElementById('stoqAiHistoryToggleBtn');
         var historyPanel = document.getElementById('stoqAiHistoryPanel');
-        var bodyEl = document.querySelector('.stoq-ai-body');
+        var bodyEl = document.querySelector('.stoq-ai-body') || document.getElementById('stoqAiWorkspaceChat');
 
-        if (!openBtn || !backdrop || !form || !input || !messagesEl) return;
+        if (!form || !input || !messagesEl) return;
+
+        function emitAiEvent(detail) {
+            window.dispatchEvent(new CustomEvent('agenstok:ai-event', { detail: detail }));
+        }
 
         function notify(message, type) {
             if (window.stoqToast && typeof window.stoqToast.show === 'function') {
@@ -954,17 +958,21 @@
             }
         }
 
+        function ensureChatInitialized() {
+            if (initialized) return;
+            initialized = true;
+            if (currentSessionUuid) {
+                loadSession(currentSessionUuid);
+            } else {
+                loadSessionsList();
+            }
+        }
+
         function openDrawer() {
+            if (!backdrop) return;
             backdrop.classList.add('is-open');
             backdrop.setAttribute('aria-hidden', 'false');
-            if (!initialized) {
-                initialized = true;
-                if (currentSessionUuid) {
-                    loadSession(currentSessionUuid);
-                } else {
-                    loadSessionsList();
-                }
-            }
+            ensureChatInitialized();
             setTimeout(function () { input.focus(); }, 120);
         }
 
@@ -1225,6 +1233,12 @@
                         statusEl.textContent = data.message || 'Berhasil diproses.';
                         if (decision === 'confirm') {
                             notify(data.message || 'Data berhasil disimpan.', 'success');
+                            emitAiEvent({
+                                type: 'confirm:success',
+                                action_type: data.action_type || action.action_type || '',
+                                action_meta: data.action_meta || {},
+                                message: data.message || ''
+                            });
                         }
                     } else {
                         statusEl.className = 'stoq-ai-action-status is-err';
@@ -1352,8 +1366,18 @@
             return div;
         }
 
-        openBtn.addEventListener('click', openDrawer);
-        if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+        if (openBtn) {
+            openBtn.addEventListener('click', function () {
+                if (backdrop) {
+                    openDrawer();
+                } else {
+                    var wsChat = document.getElementById('stoqAiWorkspaceChat');
+                    if (wsChat && wsChat.scrollIntoView) wsChat.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    input.focus();
+                }
+            });
+        }
+        if (closeBtn && backdrop) closeBtn.addEventListener('click', closeDrawer);
         if (newSessionBtn) newSessionBtn.addEventListener('click', createNewSession);
         if (historyToggleBtn && historyPanel) {
             historyToggleBtn.addEventListener('click', function () {
@@ -1363,9 +1387,13 @@
                 if (!nextHidden) loadSessionsList();
             });
         }
-        backdrop.addEventListener('click', function (e) {
-            if (e.target === backdrop) closeDrawer();
-        });
+        if (backdrop) {
+            backdrop.addEventListener('click', function (e) {
+                if (e.target === backdrop) closeDrawer();
+            });
+        } else {
+            ensureChatInitialized();
+        }
 
         document.querySelectorAll('.stoq-ai-chip').forEach(function (chip) {
             chip.addEventListener('click', function () {
@@ -1389,6 +1417,7 @@
 
             appendMsg(text, 'user');
             var loadingEl = appendMsg('Agen sedang merencanakan dan memeriksa data...', 'bot');
+            emitAiEvent({ type: 'chat:thinking', message: text });
 
             try {
                 var headers = {
@@ -1425,9 +1454,16 @@
                     if (Array.isArray(data.pending_actions)) {
                         data.pending_actions.forEach(appendActionCard);
                     }
+                    emitAiEvent({
+                        type: 'chat:reply',
+                        ok: true,
+                        steps: Array.isArray(data.steps) ? data.steps : [],
+                        pending_actions: Array.isArray(data.pending_actions) ? data.pending_actions : []
+                    });
                 } else {
                     loadingEl.className = 'stoq-ai-msg stoq-ai-msg--error';
                     loadingEl.textContent = data.error || 'Gagal mendapatkan jawaban dari Asisten AI.';
+                    emitAiEvent({ type: 'chat:reply', ok: false, steps: [] });
                 }
             } catch (err) {
                 loadingEl.className = 'stoq-ai-msg stoq-ai-msg--error';
@@ -1439,4 +1475,37 @@
             }
         });
     })();
+})();
+
+(function () {
+    // ===== Markas Agen AI: Tab Terpadu & Kantor Virtual Bergerak =====
+    var office = document.getElementById('stoqAgentOffice');
+    var tabsNav = document.getElementById('stoqAgentTabs');
+
+    if (tabsNav) {
+        tabsNav.addEventListener('click', function (e) {
+            var link = e.target.closest ? e.target.closest('[data-agent-tab]') : null;
+            if (!link) return;
+            var target = link.getAttribute('data-agent-tab');
+            var panel = document.querySelector('.stoq-agent-tab-panel[data-agent-panel="' + target + '"]');
+            if (!panel) return;
+
+            e.preventDefault();
+            tabsNav.querySelectorAll('[data-agent-tab]').forEach(function (a) {
+                var active = a === link;
+                a.classList.toggle('btn-primary', active);
+                a.classList.toggle('btn-outline', !active);
+                if (active) a.setAttribute('aria-current', 'page');
+                else a.removeAttribute('aria-current');
+            });
+            document.querySelectorAll('.stoq-agent-tab-panel').forEach(function (p) {
+                p.hidden = p.getAttribute('data-agent-panel') !== target;
+            });
+            var href = link.getAttribute('href');
+            if (href && window.history && window.history.replaceState) {
+                window.history.replaceState(null, '', href);
+            }
+        });
+    }
+
 })();

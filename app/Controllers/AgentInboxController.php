@@ -7,36 +7,42 @@ use App\Libraries\AgentBriefingService;
 use App\Libraries\AgentImpactService;
 use App\Libraries\AgentProposalService;
 use App\Libraries\AgentSettingsService;
+use App\Libraries\PermissionService;
 use App\Libraries\TenantContext;
 use CodeIgniter\HTTP\RedirectResponse;
+use CodeIgniter\HTTP\ResponseInterface;
+use Config\Database;
 
 /**
- * Inbox Persetujuan: usulan proaktif dari rapat pagi agen yang menunggu keputusan Owner.
+ * Markas Agen AI terpadu: visualisasi kantor agen, chat gerbang utama,
+ * Inbox Persetujuan, Aktivitas, dan Pengaturan Otonomi dalam 1 halaman.
  */
 class AgentInboxController extends BaseController
 {
     public function index(): string
     {
-        helper('format');
-
-        $tenantId  = (int) TenantContext::id();
-        $proposals = new AgentProposalService();
-
-        return view('agent/inbox', [
-            'title'    => 'Inbox Agen',
-            'impact'   => (new AgentImpactService())->summary($tenantId, 30),
-            'pending'  => $proposals->listPending($tenantId, 50),
-            'decided'  => $proposals->listDecided($tenantId, 20),
-            'lastRun'  => (new AgentBriefingService(null, false))->lastRun($tenantId),
-        ]);
+        return $this->renderWorkspace('inbox');
     }
 
     public function activity(): string
     {
+        return $this->renderWorkspace('activity');
+    }
+
+    public function settings(): string
+    {
+        return $this->renderWorkspace('settings');
+    }
+
+    private function renderWorkspace(string $activeTab): string
+    {
         helper('format');
 
-        $tenantId = (int) TenantContext::id();
-        $filter   = (string) ($this->request->getGet('filter') ?? 'all');
+        $tenantId  = (int) TenantContext::id();
+        $userId    = (int) session()->get('auth_user_id');
+        $proposals = new AgentProposalService();
+
+        $filter = (string) ($this->request->getGet('filter') ?? 'all');
         if (! isset(AgentActivityService::FILTERS[$filter])) {
             $filter = 'all';
         }
@@ -44,24 +50,39 @@ class AgentInboxController extends BaseController
         $perPage = 30;
         $events  = (new AgentActivityService())->list($tenantId, $filter, $page, $perPage);
 
-        return view('agent/activity', [
-            'title'   => 'Aktivitas Agen',
-            'events'  => $events['items'],
-            'total'   => $events['total'],
-            'page'    => $page,
-            'perPage' => $perPage,
-            'filter'  => $filter,
-            'impact'  => (new AgentImpactService())->summary($tenantId, 30),
-        ]);
-    }
+        $warehouseIds = (new PermissionService())->getAccessibleWarehouseIds($userId, $tenantId);
+        $warehouses   = [];
+        if ($warehouseIds !== []) {
+            $warehouses = Database::connect()->table('warehouses')
+                ->select('id, code, name')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $warehouseIds)
+                ->where('archived_at IS NULL', null, false)
+                ->orderBy('name', 'ASC')
+                ->get(6)
+                ->getResultArray();
+        }
 
-    public function settings(): string
-    {
-        helper('format');
+        $titles = [
+            'inbox'    => 'Markas Agen AI',
+            'activity' => 'Markas Agen AI · Aktivitas',
+            'settings' => 'Markas Agen AI · Otonomi',
+        ];
 
-        return view('agent/settings', [
-            'title'    => 'Otonomi Agen',
-            'settings' => (new AgentSettingsService())->get((int) TenantContext::id()),
+        return view('agent/inbox', [
+            'title'      => $titles[$activeTab] ?? 'Markas Agen AI',
+            'activeTab'  => $activeTab,
+            'impact'     => (new AgentImpactService())->summary($tenantId, 30),
+            'pending'    => $proposals->listPending($tenantId, 50),
+            'decided'    => $proposals->listDecided($tenantId, 20),
+            'lastRun'    => (new AgentBriefingService(null, false))->lastRun($tenantId),
+            'events'     => $events['items'],
+            'total'      => $events['total'],
+            'page'       => $page,
+            'perPage'    => $perPage,
+            'filter'     => $filter,
+            'settings'   => (new AgentSettingsService())->get($tenantId),
+            'warehouses' => $warehouses,
         ]);
     }
 
@@ -118,9 +139,19 @@ class AgentInboxController extends BaseController
     /**
      * Jalankan rapat pagi sekarang (tanpa menunggu jadwal cron).
      */
-    public function run(): RedirectResponse
+    public function run(): RedirectResponse|ResponseInterface
     {
         $res = (new AgentBriefingService())->run((int) TenantContext::id(), 'manual');
+        if ($this->request->isAJAX()) {
+            return $this->response->setStatusCode(($res['ok'] ?? false) ? 200 : 400)->setJSON([
+                'ok'        => (bool) ($res['ok'] ?? false),
+                'summary'   => $res['summary'] ?? null,
+                'stats'     => $res['stats'] ?? null,
+                'error'     => $res['error'] ?? null,
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
         if (! $res['ok']) {
             return redirect()->back()->with('error', $res['error'] ?? 'Rapat pagi gagal dijalankan.');
         }
