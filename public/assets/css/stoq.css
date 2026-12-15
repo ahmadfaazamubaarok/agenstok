@@ -4587,3 +4587,38 @@ input:focus-visible {
         height: 460px;
     }
 }
+
+/* ===== Tombol "Tanya Agen" kontekstual ===== */
+.btn-ask-agent {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, rgba(106, 95, 193, 0.12), rgba(194, 239, 78, 0.22));
+    border: 1px solid rgba(106, 95, 193, 0.35);
+    color: var(--color-accent-violet-deep, #422082);
+    font-weight: 600;
+}
+.btn-ask-agent:hover {
+    background: linear-gradient(135deg, rgba(106, 95, 193, 0.2), rgba(194, 239, 78, 0.35));
+    border-color: var(--color-accent-violet, #6a5fc1);
+}
+.btn-ask-agent-icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+}
+.btn-ask-agent--icon {
+    padding: 4px 6px;
+    min-height: 28px;
+}
+.btn-ask-agent--icon .btn-ask-agent-icon {
+    width: 15px;
+    height: 15px;
+}
+:root[data-theme="dark"] .btn-ask-agent {
+    color: #d9d2ff;
+    border-color: rgba(167, 155, 255, 0.4);
+}
+@media print {
+    .btn-ask-agent { display: none !important; }
+}

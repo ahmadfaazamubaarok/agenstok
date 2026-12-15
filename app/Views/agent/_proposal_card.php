@@ -26,6 +26,7 @@ $formId = 'agentProposal_' . $p['uuid'];
             <div class="stoq-agent-card-summary"><?= esc((string) $p['summary']) ?></div>
         </div>
         <span class="stoq-agent-sev is-<?= esc($p['severity']) ?>"><?= esc($sevLabel) ?></span>
+        <?= ask_agent_button('Jelaskan usulan agen "' . $p['title'] . '" (' . $p['summary'] . '): data apa yang mendasarinya, apakah angkanya masuk akal, dan apa risikonya kalau tidak ditindaklanjuti?', 'Kenapa?', 'sm') ?>
     </div>
 
     <?php if ($p['kind'] === 'restock'): ?>

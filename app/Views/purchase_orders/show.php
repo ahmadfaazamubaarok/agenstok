@@ -22,7 +22,10 @@ $sourceLabel = match ($po['source']) {
             Pesanan pembelian · <?= esc($po['warehouse_name']) ?>
         </div>
     </div>
-    <a href="/purchase-orders" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
+        <?= ask_agent_button('Tinjau pesanan ' . $po['po_no'] . ' untuk ' . $po['warehouse_name'] . ': bagaimana status penerimaannya, dan apakah jumlah yang dipesan masih sesuai dengan stok dan pemakaian saat ini?') ?>
+        <a href="/purchase-orders" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    </div>
 </div>
 
 <div class="detail-grid">

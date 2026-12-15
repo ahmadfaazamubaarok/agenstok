@@ -110,8 +110,12 @@
                     </div>
                 </div>
 
-                <?php if ($isOwner): ?>
-                    <div class="stoq-card-footer" style="justify-content:flex-end;">
+                <?php if ($isOwner || $st !== 'available'): ?>
+                    <div class="stoq-card-footer" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                        <?php if ($st !== 'available'): ?>
+                            <?= ask_agent_button('Stok ' . $row['product_name'] . ' (SKU ' . $row['sku'] . ') di ' . $warehouse['name'] . ' sekarang ' . format_id_number($row['quantity'], $dec) . ' ' . $row['unit_name'] . ($st === 'low' ? ' (menipis)' : ' (habis)') . '. Hitung rekomendasi restock-nya dan siapkan draft pesanan bila perlu.', 'Tanya restock', 'sm') ?>
+                        <?php endif; ?>
+                        <?php if ($isOwner): ?>
                         <button type="button"
                                 class="btn btn-outline js-edit-min-stock"
                                 style="min-height:34px;padding:4px 10px;"
@@ -122,6 +126,7 @@
                                 data-step="<?= $dec > 0 ? '0.001' : '1' ?>">
                             Atur Min. Stok
                         </button>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </article>

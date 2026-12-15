@@ -3,7 +3,10 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc($title) ?></h1>
-    <a href="/reports/movements?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'export' => 'csv'])) ?>" class="btn btn-solid-emerald">Ekspor CSV</a>
+    <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
+        <?= ask_agent_button('Ringkas pergerakan stok ' . ($dateFrom !== '' || $dateTo !== '' ? 'periode ' . ($dateFrom !== '' ? $dateFrom : 'awal') . ' s.d. ' . ($dateTo !== '' ? $dateTo : 'hari ini') : '30 hari terakhir') . ': produk mana yang paling banyak keluar dan masuk, adakah pola yang janggal, lalu beri 3 saran tindakan.', 'Ringkas dengan agen') ?>
+        <a href="/reports/movements?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'export' => 'csv'])) ?>" class="btn btn-solid-emerald">Ekspor CSV</a>
+    </div>
 </div>
 
 <?= $this->include('reports/_nav') ?>

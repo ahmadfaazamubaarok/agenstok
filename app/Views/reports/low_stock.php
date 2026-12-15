@@ -3,8 +3,11 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc($title) ?></h1>
+    <span style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
+    <?= ask_agent_button('Dari daftar stok menipis dan habis saat ini, susun prioritas restock: mana yang paling mendesak, berapa yang perlu dipesan, dan berapa perkiraan biayanya?', 'Susun prioritas restock') ?>
     <span data-live-results="low-stock-export">
         <a href="/reports/low-stock?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'export' => 'csv'])) ?>" class="btn btn-solid-emerald">Ekspor CSV</a>
+    </span>
     </span>
 </div>
 

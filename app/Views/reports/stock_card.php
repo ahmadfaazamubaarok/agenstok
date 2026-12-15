@@ -5,6 +5,7 @@
     <h1 class="page-title"><?= esc($title) ?></h1>
     <?php if ($card['product'] !== null): ?>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <?= ask_agent_button('Jelaskan kartu stok ' . $card['product']['name'] . ' (SKU ' . $card['product']['sku'] . ') di ' . $card['warehouse']['name'] . ': bagaimana tren keluar-masuknya, berapa rata-rata pemakaian harian, dan kapan perkiraan stoknya habis?') ?>
             <button type="button" class="btn btn-solid-indigo" onclick="window.print()">Cetak Kartu Stok</button>
             <a href="/reports/stock-card?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'product_id' => $productId, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'export' => 'pdf'])) ?>" class="btn btn-solid-rose">Ekspor PDF</a>
             <a href="/reports/stock-card?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'product_id' => $productId, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'export' => 'csv'])) ?>" class="btn btn-solid-emerald">Ekspor CSV</a>

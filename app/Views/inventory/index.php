@@ -7,10 +7,13 @@
             <div class="stoq-inv-title-wrap">
                 <h1 class="stoq-inv-title">Inventori Stok</h1>
             </div>
+            <div style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap;">
+            <?= ask_agent_button('Bandingkan stok antar gudang yang bisa saya akses: produk mana yang menumpuk di satu gudang tapi menipis atau habis di gudang lain, dan apa saran tindakannya?', 'Bandingkan gudang', 'sm') ?>
             <div data-live-results="inventory-reset">
                 <?php if ($search !== ''): ?>
                     <a href="/inventory" class="btn btn-outline" style="min-height:32px;padding:4px 12px;font-size:12px;">Reset</a>
                 <?php endif; ?>
+            </div>
             </div>
         </div>
 

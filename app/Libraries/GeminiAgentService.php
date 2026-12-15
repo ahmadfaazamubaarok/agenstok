@@ -454,7 +454,7 @@ PROMPT;
             }
 
             if (in_array($raw['status'], [429, 503], true) && $attempt < 2) {
-                sleep(1);
+                sleep($attempt + 1);
                 continue;
             }
             break;
@@ -468,6 +468,13 @@ PROMPT;
         if ($raw['status'] < 200 || $raw['status'] >= 300) {
             $apiMsg = is_array($decoded) ? (string) ($decoded['error']['message'] ?? '') : '';
             log_message('error', 'Gemini API error (' . $raw['status'] . '): ' . $apiMsg);
+
+            if (in_array($raw['status'], [429, 503], true)) {
+                return [
+                    'ok'    => false,
+                    'error' => 'Layanan Gemini sedang sibuk (banyak permintaan). Tunggu sebentar lalu coba lagi.',
+                ];
+            }
 
             return [
                 'ok'    => false,

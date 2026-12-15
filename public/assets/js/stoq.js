@@ -959,14 +959,17 @@
             }
         }
 
+        var initPromise = null;
         function ensureChatInitialized() {
-            if (initialized) return;
+            if (initialized) return initPromise;
             initialized = true;
             if (currentSessionUuid) {
-                loadSession(currentSessionUuid);
+                initPromise = loadSession(currentSessionUuid);
             } else {
                 loadSessionsList();
+                initPromise = Promise.resolve();
             }
+            return initPromise;
         }
 
         function openDrawer() {
@@ -1687,6 +1690,36 @@
         } else {
             ensureChatInitialized();
         }
+
+        // Pintu masuk kontekstual: tombol "Tanya Agen" di halaman mana pun membuka chat
+        // dan langsung mengirim pertanyaan yang sesuai dengan halaman tersebut.
+        async function askAgent(prompt) {
+            prompt = String(prompt || '').trim();
+            if (!prompt) return;
+            if (backdrop) {
+                openDrawer();
+            } else {
+                var wsChat = document.getElementById('stoqAiWorkspaceChat');
+                if (wsChat && wsChat.scrollIntoView) wsChat.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            await ensureChatInitialized();
+            input.value = prompt;
+            if (busy) {
+                input.focus();
+                notify('Agen masih menjawab pertanyaan sebelumnya. Pertanyaan sudah diisi, kirim setelah selesai.', 'warning');
+                return;
+            }
+            form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+        window.stoqAgent = { ask: askAgent };
+
+        document.addEventListener('click', function (e) {
+            var trigger = e.target.closest('[data-ask-agent]');
+            if (!trigger) return;
+            e.preventDefault();
+            e.stopPropagation();
+            askAgent(trigger.getAttribute('data-ask-agent'));
+        });
 
         document.querySelectorAll('.stoq-ai-chip').forEach(function (chip) {
             chip.addEventListener('click', function () {

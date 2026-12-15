@@ -337,6 +337,26 @@ final class AgentPlanTest extends CIUnitTestCase
         $this->assertSame('expired', $res['plan']['steps'][2]['outcomes'][0]['outcome']);
     }
 
+    public function testAskAgentButtonRespectsRoleAndEscapesPrompt(): void
+    {
+        helper('agent');
+
+        session()->remove('auth_role');
+        $this->assertSame('', ask_agent_button('Cek stok'), 'Tanpa login tidak ada tombol.');
+
+        session()->set('auth_role', UserRole::OWNER);
+        $html = ask_agent_button('Analisis "Kopi" <b>', 'Tanya Agen', 'sm');
+        $this->assertStringContainsString('data-ask-agent="Analisis &quot;Kopi&quot; &lt;b&gt;"', $html);
+        $this->assertStringContainsString('btn-ask-agent--sm', $html);
+        $this->assertStringNotContainsString('<b>', $html);
+        $this->assertSame('', ask_agent_button('   '));
+
+        session()->set('auth_role', UserRole::WAREHOUSE_ADMIN);
+        $this->assertNotSame('', ask_agent_button('Cek stok'));
+
+        session()->remove('auth_role');
+    }
+
     public function testPlanIsPrivateToItsOwner(): void
     {
         $plan = $this->threeStepPlan();
