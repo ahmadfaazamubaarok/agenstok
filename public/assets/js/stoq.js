@@ -904,6 +904,7 @@
                         var trace = !isUser && m.meta ? buildStepsTrace(m.meta.steps, false) : null;
                         if (trace) messagesEl.appendChild(trace);
                         appendMsg(m.content || '', isUser ? 'user' : 'bot');
+                        if (!isUser && m.plan) renderPlanCard(m.plan);
                     });
                 }
                 loadSessionsList();
@@ -1150,7 +1151,8 @@
             };
         }
 
-        function appendActionCard(action) {
+        function appendActionCard(action, opts) {
+            opts = opts || {};
             var card = document.createElement('div');
             card.className = 'stoq-ai-action-card';
 
@@ -1245,6 +1247,7 @@
                         statusEl.textContent = data.error || 'Gagal memproses aksi.';
                     }
                     btns.appendChild(statusEl);
+                    if (typeof opts.onDone === 'function') opts.onDone(decision, data);
                 } catch (err) {
                     confirmBtn.disabled = false;
                     cancelBtn.disabled = false;
@@ -1259,8 +1262,298 @@
             btns.appendChild(confirmBtn);
             btns.appendChild(cancelBtn);
             card.appendChild(btns);
+            (opts.container || messagesEl).appendChild(card);
+            if (!opts.container) messagesEl.scrollTop = messagesEl.scrollHeight;
+            return card;
+        }
+
+        // ===== Rencana kerja bertahap (task decomposition) =====
+        var PLAN_STEP_ICONS = { pending: '', running: '', awaiting_approval: '⏸', done: '✓', skipped: '–', error: '!' };
+        var PLAN_STEP_LABELS = {
+            pending: 'Menunggu giliran',
+            running: 'Sedang dikerjakan…',
+            awaiting_approval: 'Menunggu persetujuan draft',
+            done: 'Selesai',
+            skipped: 'Dilewati',
+            error: 'Gagal'
+        };
+
+        async function apiPost(url, body) {
+            var headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+            if (csrfInput && csrfInput.value) headers['X-CSRF-TOKEN'] = csrfInput.value;
+            var res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body || {}) });
+            var data = await res.json().catch(function () { return {}; });
+            if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+            return { res: res, data: data };
+        }
+
+        function el(tag, className, text) {
+            var node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined && text !== null) node.textContent = text;
+            return node;
+        }
+
+        function renderPlanCard(plan) {
+            var card = el('div', 'stoq-plan');
+            card.setAttribute('data-plan-uuid', plan.uuid);
+            card._plan = plan;
+            card._actionEls = {};
+            card._skip = {};
+            updatePlanCard(card, plan);
             messagesEl.appendChild(card);
             messagesEl.scrollTop = messagesEl.scrollHeight;
+            return card;
+        }
+
+        function updatePlanCard(card, plan) {
+            card._plan = plan;
+            card.className = 'stoq-plan is-' + plan.status + (card._running ? ' is-busy' : '');
+            card.innerHTML = '';
+
+            var head = el('div', 'stoq-plan-head');
+            head.appendChild(el('span', 'stoq-plan-kicker', 'Rencana kerja agen'));
+            head.appendChild(el('span', 'stoq-plan-badge', plan.status_label || plan.status));
+            card.appendChild(head);
+            card.appendChild(el('div', 'stoq-plan-goal', plan.goal));
+
+            var progress = plan.progress || { done: 0, total: plan.steps.length };
+            if (plan.status !== 'proposed') {
+                var bar = el('div', 'stoq-plan-progress');
+                var track = el('div', 'stoq-plan-progress-track');
+                var fill = el('span');
+                fill.style.width = (progress.total > 0 ? Math.round(progress.done / progress.total * 100) : 0) + '%';
+                track.appendChild(fill);
+                bar.appendChild(track);
+                bar.appendChild(el('span', 'stoq-plan-progress-text', progress.done + '/' + progress.total + ' langkah'));
+                card.appendChild(bar);
+            }
+
+            var list = el('ol', 'stoq-plan-steps');
+            plan.steps.forEach(function (step) {
+                var li = el('li', 'stoq-plan-step is-' + step.status);
+                var stepHead = el('div', 'stoq-plan-step-head');
+
+                if (plan.status === 'proposed') {
+                    var check = document.createElement('input');
+                    check.type = 'checkbox';
+                    check.checked = !card._skip[step.index];
+                    check.setAttribute('aria-label', 'Jalankan langkah ' + (step.index + 1));
+                    check.addEventListener('change', function () {
+                        card._skip[step.index] = !check.checked;
+                        li.classList.toggle('is-off', !check.checked);
+                        refreshPlanButtons(card);
+                    });
+                    if (card._skip[step.index]) li.classList.add('is-off');
+                    stepHead.appendChild(check);
+                }
+
+                var icon = el('span', 'stoq-plan-step-icon', PLAN_STEP_ICONS[step.status] || '');
+                icon.setAttribute('aria-hidden', 'true');
+                if (plan.status === 'proposed') icon.textContent = String(step.index + 1);
+                stepHead.appendChild(icon);
+
+                var titleWrap = el('div', 'stoq-plan-step-titlewrap');
+                titleWrap.appendChild(el('div', 'stoq-plan-step-title', step.title));
+                if (plan.status !== 'proposed') {
+                    var statusText = PLAN_STEP_LABELS[step.status] || step.status;
+                    if (step.status === 'awaiting_approval' && step.drafts_expired) statusText = 'Draft kedaluwarsa — tekan Lanjutkan';
+                    titleWrap.appendChild(el('div', 'stoq-plan-step-status', statusText));
+                }
+                stepHead.appendChild(titleWrap);
+                li.appendChild(stepHead);
+
+                if (plan.status === 'proposed' && step.instruction && step.instruction !== step.title) {
+                    li.appendChild(el('div', 'stoq-plan-step-instr', step.instruction));
+                }
+
+                if (step.result && step.status !== 'pending') {
+                    var result = el('div', 'stoq-plan-step-result' + (step.status === 'error' ? ' is-err' : ''));
+                    result.innerHTML = renderMarkdownSafe(step.result);
+                    li.appendChild(result);
+                }
+
+                if (Array.isArray(step.outcomes) && step.outcomes.length > 0) {
+                    var outs = el('div', 'stoq-plan-step-outcomes');
+                    step.outcomes.forEach(function (o) {
+                        var label = { confirmed: 'Disetujui', cancelled: 'Dibatalkan', error: 'Gagal', expired: 'Kedaluwarsa' }[o.outcome] || o.outcome;
+                        outs.appendChild(el('div', 'stoq-plan-outcome is-' + o.outcome, label + ': ' + (o.title || 'draft')));
+                    });
+                    li.appendChild(outs);
+                }
+
+                var trace = buildStepsTrace(step.trace, false);
+                if (trace) li.appendChild(trace);
+
+                if (Array.isArray(step.pending_actions) && step.pending_actions.length > 0) {
+                    var actWrap = el('div', 'stoq-plan-step-actions');
+                    step.pending_actions.forEach(function (action) {
+                        var existing = card._actionEls[action.token];
+                        if (existing) {
+                            actWrap.appendChild(existing);
+                            return;
+                        }
+                        card._actionEls[action.token] = appendActionCard(action, {
+                            container: actWrap,
+                            onDone: function () { refreshPlan(card, true); }
+                        });
+                    });
+                    li.appendChild(actWrap);
+                }
+
+                list.appendChild(li);
+            });
+            card.appendChild(list);
+
+            var btns = el('div', 'stoq-plan-btns');
+            card.appendChild(btns);
+            card._btns = btns;
+            refreshPlanButtons(card);
+        }
+
+        function refreshPlanButtons(card) {
+            var plan = card._plan;
+            var btns = card._btns;
+            if (!btns) return;
+            btns.innerHTML = '';
+
+            function button(label, cls, handler) {
+                var b = el('button', 'btn btn-sm ' + cls, label);
+                b.type = 'button';
+                b.disabled = !!card._running;
+                b.addEventListener('click', handler);
+                btns.appendChild(b);
+                return b;
+            }
+
+            if (plan.status === 'proposed') {
+                var active = plan.steps.filter(function (s) { return !card._skip[s.index]; }).length;
+                var run = button(active > 0 ? 'Jalankan rencana (' + active + ' langkah)' : 'Pilih langkah dulu', 'btn-primary', function () { approvePlan(card); });
+                if (active === 0) run.disabled = true;
+                button('Batal', 'btn-outline', function () { cancelPlan(card); });
+                btns.appendChild(el('div', 'stoq-plan-hint', 'Hapus centang pada langkah yang tidak perlu. Perubahan data tetap meminta persetujuan Anda.'));
+            } else if (plan.status === 'running') {
+                if (card._running) {
+                    btns.appendChild(el('div', 'stoq-plan-hint is-live', 'Agen sedang mengerjakan langkah…'));
+                } else {
+                    button('Lanjutkan', 'btn-primary', function () { runPlan(card); });
+                    button('Hentikan', 'btn-outline', function () { cancelPlan(card); });
+                }
+            } else if (plan.status === 'waiting') {
+                var expired = plan.steps.some(function (s) { return s.status === 'awaiting_approval' && s.drafts_expired; });
+                if (expired) {
+                    button('Lanjutkan', 'btn-primary', function () { runPlan(card, { resume: true }); });
+                } else {
+                    btns.appendChild(el('div', 'stoq-plan-hint', 'Setujui atau batalkan draft di atas untuk melanjutkan rencana.'));
+                }
+                button('Hentikan rencana', 'btn-outline', function () { cancelPlan(card); });
+            } else if (plan.status === 'failed') {
+                button('Coba lagi langkah ini', 'btn-primary', function () { runPlan(card, { resume: true }); });
+                button('Hentikan', 'btn-outline', function () { cancelPlan(card); });
+            }
+        }
+
+        async function approvePlan(card) {
+            var plan = card._plan;
+            var skip = plan.steps.filter(function (s) { return card._skip[s.index]; }).map(function (s) { return s.index; });
+            card._running = true;
+            refreshPlanButtons(card);
+            try {
+                var r = await apiPost('/api/ai/plans/' + encodeURIComponent(plan.uuid) + '/approve', { skip: skip });
+                card._running = false;
+                if (r.data.plan) updatePlanCard(card, r.data.plan);
+                if (!r.res.ok || !r.data.ok) {
+                    notify(r.data.error || 'Gagal menyetujui rencana.', 'error');
+                    return;
+                }
+                emitAiEvent({ type: 'plan:approved', plan: r.data.plan });
+                runPlan(card);
+            } catch (e) {
+                card._running = false;
+                refreshPlanButtons(card);
+                notify('Koneksi ke server gagal.', 'error');
+            }
+        }
+
+        async function cancelPlan(card) {
+            var plan = card._plan;
+            try {
+                var r = await apiPost('/api/ai/plans/' + encodeURIComponent(plan.uuid) + '/cancel', {});
+                if (r.data.plan) updatePlanCard(card, r.data.plan);
+                if (!r.res.ok || !r.data.ok) notify(r.data.error || 'Gagal membatalkan rencana.', 'error');
+                else emitAiEvent({ type: 'plan:cancelled', plan: r.data.plan });
+            } catch (e) {
+                notify('Koneksi ke server gagal.', 'error');
+            }
+        }
+
+        async function refreshPlan(card, continueIfRunning) {
+            try {
+                var res = await fetch('/api/ai/plans/' + encodeURIComponent(card._plan.uuid), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                var data = await res.json().catch(function () { return {}; });
+                if (data.csrf_hash && csrfInput) csrfInput.value = data.csrf_hash;
+                if (!data.plan) return;
+                updatePlanCard(card, data.plan);
+                if (continueIfRunning && data.plan.status === 'running') runPlan(card);
+            } catch (e) {
+                // Abaikan: pengguna bisa menekan Lanjutkan.
+            }
+        }
+
+        // Jalankan langkah demi langkah sampai rencana selesai, berhenti di draft, atau gagal.
+        async function runPlan(card, opts) {
+            opts = opts || {};
+            if (card._running) return;
+            card._running = true;
+            var first = true;
+            try {
+                for (var guard = 0; guard < 12; guard++) {
+                    var plan = card._plan;
+                    var canResume = first && opts.resume && (plan.status === 'failed' || plan.status === 'waiting');
+                    if (plan.status !== 'running' && !canResume) break;
+                    first = false;
+
+                    var next = plan.steps.find(function (s) { return s.status === 'pending'; });
+                    if (next && plan.status === 'running') {
+                        next.status = 'running';
+                        emitAiEvent({ type: 'plan:step-start', plan_uuid: plan.uuid, index: next.index, title: next.title, total: plan.steps.length });
+                    }
+                    updatePlanCard(card, plan);
+
+                    var r = await apiPost('/api/ai/plans/' + encodeURIComponent(plan.uuid) + '/step', {});
+                    if (r.data.plan) updatePlanCard(card, r.data.plan);
+                    if (!r.res.ok || !r.data.ok) {
+                        notify(r.data.error || 'Langkah rencana gagal dijalankan.', 'error');
+                        break;
+                    }
+                    if (r.data.ran_index !== null && r.data.ran_index !== undefined) {
+                        emitAiEvent({
+                            type: 'plan:step-done',
+                            plan_uuid: plan.uuid,
+                            index: r.data.ran_index,
+                            steps: Array.isArray(r.data.steps) ? r.data.steps : [],
+                            pending_actions: Array.isArray(r.data.pending_actions) ? r.data.pending_actions : [],
+                            status: r.data.plan ? r.data.plan.status : ''
+                        });
+                    }
+                    var nowPlan = card._plan;
+                    if (nowPlan.status === 'done') {
+                        notify('Rencana selesai: ' + nowPlan.goal, 'success');
+                        emitAiEvent({ type: 'plan:done', plan: nowPlan });
+                        break;
+                    }
+                    if (nowPlan.status === 'waiting') {
+                        notify('Ada draft yang menunggu persetujuan Anda.', 'warning');
+                        break;
+                    }
+                    if (nowPlan.status !== 'running') break;
+                }
+            } catch (e) {
+                notify('Koneksi ke server gagal saat menjalankan rencana.', 'error');
+            } finally {
+                card._running = false;
+                updatePlanCard(card, card._plan);
+            }
         }
 
         // Jejak agen: tampilkan setiap tool yang dipanggil agen beserta hasilnya.
@@ -1452,7 +1745,11 @@
                 if (res.ok && data.ok && data.reply) {
                     loadingEl.innerHTML = renderMarkdownSafe(data.reply);
                     if (Array.isArray(data.pending_actions)) {
-                        data.pending_actions.forEach(appendActionCard);
+                        data.pending_actions.forEach(function (a) { appendActionCard(a); });
+                    }
+                    if (data.plan) {
+                        renderPlanCard(data.plan);
+                        emitAiEvent({ type: 'plan:proposed', plan: data.plan });
                     }
                     emitAiEvent({
                         type: 'chat:reply',

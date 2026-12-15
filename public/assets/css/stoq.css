@@ -3601,6 +3601,202 @@ input:focus-visible {
     color: #b91c1c;
 }
 
+/* ===== Rencana kerja bertahap agen ===== */
+.stoq-plan {
+    align-self: stretch;
+    background: var(--color-surface-light, #ffffff);
+    border: 1px solid var(--color-hairline-cool, #cfcfdb);
+    border-top: 4px solid var(--color-accent-violet, #6a5fc1);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 6px 18px rgba(31, 22, 51, 0.07);
+}
+.stoq-plan.is-done { border-top-color: #16a34a; }
+.stoq-plan.is-waiting { border-top-color: #d97706; }
+.stoq-plan.is-failed { border-top-color: #dc2626; }
+.stoq-plan.is-cancelled { border-top-color: #94a3b8; opacity: 0.85; }
+.stoq-plan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.stoq-plan-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-accent-violet, #6a5fc1);
+}
+.stoq-plan-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(106, 95, 193, 0.12);
+    color: var(--color-accent-violet-deep, #422082);
+    white-space: nowrap;
+}
+.stoq-plan.is-done .stoq-plan-badge { background: var(--color-success-bg); color: var(--color-success-text); }
+.stoq-plan.is-waiting .stoq-plan-badge { background: var(--color-warning-bg); color: var(--color-warning-text); }
+.stoq-plan.is-failed .stoq-plan-badge { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.stoq-plan-goal {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.3;
+    color: var(--color-ink-deep, #1f1633);
+}
+.stoq-plan-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--color-ink-muted);
+}
+.stoq-plan-progress-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-surface-press, #efefef);
+    overflow: hidden;
+}
+.stoq-plan-progress-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--color-accent-violet, #6a5fc1), var(--color-accent-lime, #c2ef4e));
+    transition: width 0.4s ease;
+}
+.stoq-plan-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.stoq-plan-step {
+    position: relative;
+    padding: 0 0 12px 0;
+}
+.stoq-plan-step:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 11px;
+    top: 26px;
+    bottom: 0;
+    width: 2px;
+    background: var(--color-hairline-cloud, #e5e7eb);
+}
+.stoq-plan-step.is-done:not(:last-child)::before { background: #86efac; }
+.stoq-plan-step.is-off { opacity: 0.45; }
+.stoq-plan-step.is-off .stoq-plan-step-title { text-decoration: line-through; }
+.stoq-plan-step-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.stoq-plan-step-head input[type="checkbox"] {
+    margin-top: 5px;
+    accent-color: var(--color-accent-violet, #6a5fc1);
+}
+.stoq-plan-step-icon {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    border: 2px solid var(--color-hairline-cool, #cfcfdb);
+    background: var(--color-surface-light, #fff);
+    color: var(--color-ink-muted);
+    position: relative;
+    z-index: 1;
+}
+.stoq-plan.is-proposed .stoq-plan-step-icon {
+    border-color: var(--color-accent-violet, #6a5fc1);
+    color: var(--color-accent-violet, #6a5fc1);
+}
+.stoq-plan-step.is-running .stoq-plan-step-icon {
+    border-color: var(--color-accent-violet, #6a5fc1);
+    border-top-color: transparent;
+    animation: stoq-plan-spin 0.9s linear infinite;
+}
+.stoq-plan-step.is-done .stoq-plan-step-icon { background: #16a34a; border-color: #16a34a; color: #fff; }
+.stoq-plan-step.is-awaiting_approval .stoq-plan-step-icon { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.stoq-plan-step.is-error .stoq-plan-step-icon { background: #dc2626; border-color: #dc2626; color: #fff; }
+.stoq-plan-step.is-skipped .stoq-plan-step-icon { border-style: dashed; }
+@keyframes stoq-plan-spin { to { transform: rotate(360deg); } }
+.stoq-plan-step-titlewrap { min-width: 0; padding-top: 2px; }
+.stoq-plan-step-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-ink-deep, #1f1633);
+}
+.stoq-plan-step.is-skipped .stoq-plan-step-title { color: var(--color-ink-muted); }
+.stoq-plan-step-status {
+    font-size: 11.5px;
+    color: var(--color-ink-muted);
+}
+.stoq-plan-step.is-running .stoq-plan-step-status { color: var(--color-accent-violet, #6a5fc1); font-weight: 600; }
+.stoq-plan-step.is-awaiting_approval .stoq-plan-step-status { color: #b45309; font-weight: 600; }
+.stoq-plan-step.is-error .stoq-plan-step-status { color: #b91c1c; font-weight: 600; }
+.stoq-plan-step-instr,
+.stoq-plan-step-result,
+.stoq-plan-step-outcomes,
+.stoq-plan-step > .stoq-ai-trace,
+.stoq-plan-step-actions {
+    margin: 6px 0 0 32px;
+}
+.stoq-plan-step-instr {
+    font-size: 12px;
+    color: var(--color-ink-muted);
+    line-height: 1.45;
+}
+.stoq-plan-step-result {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-ink, #1f1633);
+    background: var(--color-surface-subtle, #f7f7fa);
+    border-radius: 10px;
+    padding: 8px 10px;
+}
+.stoq-plan-step-result p { margin: 0 0 4px; }
+.stoq-plan-step-result p:last-child { margin-bottom: 0; }
+.stoq-plan-step-result ul,
+.stoq-plan-step-result ol { margin: 2px 0 4px; padding-left: 18px; }
+.stoq-plan-step-result.is-err { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.stoq-plan-step-outcomes { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 600; }
+.stoq-plan-outcome.is-confirmed { color: #15803d; }
+.stoq-plan-outcome.is-error { color: #b91c1c; }
+.stoq-plan-outcome.is-cancelled,
+.stoq-plan-outcome.is-expired { color: #64748b; }
+.stoq-plan-step-actions { display: flex; flex-direction: column; gap: 8px; margin-left: 0 !important; }
+.stoq-plan-step-actions .stoq-ai-edit-row { grid-template-columns: auto 1fr; }
+.stoq-plan-step-actions .stoq-ai-edit-qty { grid-column: 2; }
+.stoq-plan-btns {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--color-hairline-cloud, #e5e7eb);
+    padding-top: 10px;
+}
+.stoq-plan-btns:empty { display: none; }
+.stoq-plan-hint {
+    flex-basis: 100%;
+    font-size: 11.5px;
+    color: var(--color-ink-muted);
+}
+.stoq-plan-hint.is-live { color: var(--color-accent-violet, #6a5fc1); font-weight: 600; flex-basis: auto; }
+
 /* ===== Agen proaktif: Inbox Persetujuan & Pesanan ===== */
 .app-nav-badge {
     margin-left: auto;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agenstok-pwa-v6';
+const CACHE_NAME = 'agenstok-pwa-v7';
 const PRECACHE_URLS = [
     '/offline.html',
     '/manifest.webmanifest',

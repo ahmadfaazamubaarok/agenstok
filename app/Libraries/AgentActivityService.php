@@ -27,6 +27,11 @@ class AgentActivityService
         'po.received'            => 'Barang diterima',
         'po.cancelled'           => 'Pesanan dibatalkan',
         'settings.updated'       => 'Pengaturan otonomi',
+        'plan.proposed'          => 'Rencana disusun',
+        'plan.approved'          => 'Rencana disetujui',
+        'plan.cancelled'         => 'Rencana dibatalkan',
+        'plan.step_failed'       => 'Langkah rencana gagal',
+        'plan.completed'         => 'Rencana selesai',
     ];
 
     public const FILTERS = [

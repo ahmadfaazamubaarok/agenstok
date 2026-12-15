@@ -37,8 +37,13 @@ class GeminiAgentService
     /**
      * Jalankan percakapan agentic dengan Gemini + tool calling read-only.
      *
+     * Opsi:
+     * - allow_plan (bool, default true): agen boleh mengusulkan rencana bertahap lewat tool `propose_plan`.
+     * - plan_context (string): konteks saat menjalankan satu langkah dari rencana yang sudah disetujui.
+     *
      * @param list<array{role: string, text: string}> $history
-     * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, steps?: list<array<string, mixed>>, pending_actions?: list<array<string, mixed>>}
+     * @param array{allow_plan?: bool, plan_context?: string} $options
+     * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, steps?: list<array<string, mixed>>, pending_actions?: list<array<string, mixed>>, plan?: array{goal: string, steps: list<array{title: string, instruction: string}>}}
      */
     public function chat(
         int $userId,
@@ -47,7 +52,8 @@ class GeminiAgentService
         string $tenantName,
         string $message,
         array $history = [],
-        string $channel = 'web'
+        string $channel = 'web',
+        array $options = []
     ): array {
         $message = trim($message);
         if ($message === '') {
@@ -61,7 +67,12 @@ class GeminiAgentService
             ];
         }
 
-        $declarations   = $this->registry->getDeclarationsForUser($userId, $tenantId, $userRole);
+        $allowPlan    = (bool) ($options['allow_plan'] ?? true);
+        $planContext  = trim((string) ($options['plan_context'] ?? ''));
+        $declarations = $this->registry->getDeclarationsForUser($userId, $tenantId, $userRole);
+        if ($allowPlan) {
+            $declarations[] = self::planDeclaration();
+        }
         $contents       = $this->buildInitialContents($history, $message);
         $toolsUsed      = [];
         $pendingActions = [];
@@ -71,7 +82,7 @@ class GeminiAgentService
             for ($round = 0; $round <= $this->config->maxToolRounds; $round++) {
                 $payload = [
                     'systemInstruction' => [
-                        'parts' => [['text' => $this->buildSystemInstruction($tenantName, $userRole, $channel)]],
+                        'parts' => [['text' => $this->buildSystemInstruction($tenantName, $userRole, $channel, $allowPlan, $planContext)]],
                     ],
                     'contents' => $contents,
                     'generationConfig' => [
@@ -108,7 +119,7 @@ class GeminiAgentService
                 }
 
                 if ($functionCalls === []) {
-                    $reply = trim(implode("\n", $textParts));
+                    $reply = trim(implode('', $textParts));
                     if ($reply === '') {
                         $reply = 'Maaf, saya tidak dapat menghasilkan jawaban dari data yang tersedia.';
                     }
@@ -157,7 +168,34 @@ class GeminiAgentService
                     }
 
                     $toolsUsed[] = $name;
-                    $toolResult  = $this->registry->execute($name, $args, $userId, $tenantId, $userRole);
+
+                    // Rencana bertahap: berhenti di sini dan minta persetujuan pengguna atas rencananya.
+                    if ($name === 'propose_plan' && $allowPlan) {
+                        $proposal = AgentPlanService::normalizeProposal($args);
+                        if ($proposal['ok']) {
+                            $steps[] = [
+                                'round'  => $round + 1,
+                                'tool'   => 'propose_plan',
+                                'label'  => self::TOOL_LABELS['propose_plan'],
+                                'args'   => [count($proposal['steps']) . ' langkah'],
+                                'status' => 'ok',
+                                'note'   => '',
+                            ];
+                            $intro = trim(implode('', $textParts));
+
+                            return [
+                                'ok'              => true,
+                                'reply'           => $intro !== '' ? $intro : 'Permintaan ini butuh beberapa langkah. Saya susun rencananya dulu — periksa, coret langkah yang tidak perlu, lalu jalankan.',
+                                'tools_used'      => array_values(array_unique($toolsUsed)),
+                                'steps'           => $steps,
+                                'pending_actions' => $pendingActions,
+                                'plan'            => ['goal' => $proposal['goal'], 'steps' => $proposal['steps']],
+                            ];
+                        }
+                        $toolResult = ['error' => $proposal['error']];
+                    } else {
+                        $toolResult = $this->registry->execute($name, $args, $userId, $tenantId, $userRole);
+                    }
                     if (isset($toolResult['pending_action']) && is_array($toolResult['pending_action'])) {
                         $pendingActions[] = $toolResult['pending_action'];
                     }
@@ -210,7 +248,43 @@ class GeminiAgentService
         'prepare_update_unit'            => 'Menyiapkan draft ubah satuan',
         'prepare_archive_restore_entity' => 'Menyiapkan draft arsip/pulihkan data',
         'prepare_reverse_transaction'    => 'Menyiapkan draft reversal transaksi',
+        'propose_plan'                   => 'Menyusun rencana kerja bertahap',
     ];
+
+    /**
+     * Deklarasi tool perencanaan. Ditangani langsung oleh orkestrator (bukan registry),
+     * karena hasilnya adalah rencana yang harus disetujui pengguna sebelum dijalankan.
+     *
+     * @return array<string, mixed>
+     */
+    public static function planDeclaration(): array
+    {
+        return [
+            'name'        => 'propose_plan',
+            'description' => 'Usulkan rencana kerja bertahap (2-6 langkah) untuk permintaan besar yang butuh beberapa pengecekan/analisis dan tindakan. '
+                . 'Rencana ditampilkan ke pengguna untuk disetujui; setelah disetujui, setiap langkah dijalankan terpisah. '
+                . 'Jangan dipakai untuk pertanyaan sederhana atau satu draft saja.',
+            'parameters'  => [
+                'type'       => 'object',
+                'properties' => [
+                    'goal'  => ['type' => 'string', 'description' => 'Tujuan rencana dalam satu kalimat singkat.'],
+                    'steps' => [
+                        'type'        => 'array',
+                        'description' => 'Urutan langkah, 2-6 langkah. Langkah yang mengubah data (mis. menyiapkan pesanan) taruh di akhir.',
+                        'items'       => [
+                            'type'       => 'object',
+                            'properties' => [
+                                'title'       => ['type' => 'string', 'description' => 'Judul langkah singkat (maks 8 kata), mis. "Cek stok Gudang Cabang".'],
+                                'instruction' => ['type' => 'string', 'description' => 'Instruksi rinci untuk dirimu sendiri saat menjalankan langkah ini: data apa yang dicek dan apa hasilnya.'],
+                            ],
+                            'required'   => ['title', 'instruction'],
+                        ],
+                    ],
+                ],
+                'required'   => ['goal', 'steps'],
+            ],
+        ];
+    }
 
     /**
      * Ringkasan satu langkah tool calling untuk ditampilkan ke pengguna (jejak agen).
@@ -330,8 +404,13 @@ class GeminiAgentService
         return $contents;
     }
 
-    private function buildSystemInstruction(string $tenantName, string $userRole, string $channel): string
+    private function buildSystemInstruction(string $tenantName, string $userRole, string $channel, bool $allowPlan = false, string $planContext = ''): string
     {
+        $planRule = $allowPlan
+            ? '7. RENCANA DULU untuk permintaan besar: bila permintaan butuh 3 langkah atau lebih yang berbeda (mis. menyiapkan stok cabang untuk periode tertentu, membandingkan beberapa gudang lalu bertindak, merapikan stok yang tidak laku, evaluasi lalu restock), JANGAN langsung mengerjakannya. Panggil `propose_plan` SATU KALI dengan 3-6 langkah konkret, tanpa memanggil tool lain lebih dulu. Pertanyaan sederhana (satu pengecekan, satu jawaban, atau satu draft) langsung kerjakan tanpa rencana.'
+            : '';
+        $contextBlock = $planContext !== '' ? "\n\n" . $planContext : '';
+
         $today   = date('Y-m-d');
         $channelNote = $channel === 'telegram'
             ? 'Jawaban ditampilkan di chat Telegram: buat ringkas, rapi dengan poin seperlunya, tanpa tabel Markdown lebar.'
@@ -346,6 +425,7 @@ Aturan ketat:
 4. JANGAN pernah mengarang angka stok, ID produk, ID gudang, SKU, harga, atau nilai HPP. Selalu cari ID produk/gudang/satuan terlebih dahulu memakai tool baca sebelum memanggil tool `prepare_*`.
 5. Untuk permintaan restock, isi ulang stok, belanja/pembelian barang, atau "berapa yang harus dibeli": panggil `get_restock_recommendations` terlebih dahulu, lalu (bila pengguna ingin restock) panggil `prepare_restock_plan` SATU KALI PER GUDANG dengan `recommended_qty` sebagai qty. Jangan memakai `prepare_stock_transaction` untuk restock dan jangan menebak jumlah. Jelaskan singkat dasar angkanya (sisa hari, rata-rata pemakaian) dan ingatkan bahwa jumlah bisa diubah di kartu sebelum disetujui. Menyetujui draft membuat Pesanan Pembelian (PO), BUKAN menambah stok; stok bertambah saat barang diterima di menu Pesanan.
 6. {$channelNote}
+{$planRule}{$contextBlock}
 PROMPT;
     }
 
@@ -461,8 +541,11 @@ PROMPT;
             ],
         ]);
 
-        $body = @file_get_contents($url, false, $context);
+        $started = microtime(true);
+        $body    = @file_get_contents($url, false, $context);
         if ($body === false) {
+            log_message('error', 'Gemini streamPost gagal setelah ' . round(microtime(true) - $started, 1) . ' detik: ' . (error_get_last()['message'] ?? 'tanpa pesan'));
+
             return null;
         }
 

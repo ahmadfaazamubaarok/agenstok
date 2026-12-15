@@ -129,5 +129,9 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('api/ai/chat', 'AiAgentController::chat');
         $routes->post('api/ai/confirm', 'AiAgentController::confirm');
         $routes->get('api/ai/office-state', 'AiAgentController::officeState');
+        $routes->get('api/ai/plans/(:segment)', 'AiAgentController::showPlan/$1');
+        $routes->post('api/ai/plans/(:segment)/approve', 'AiAgentController::approvePlan/$1');
+        $routes->post('api/ai/plans/(:segment)/step', 'AiAgentController::runPlanStep/$1');
+        $routes->post('api/ai/plans/(:segment)/cancel', 'AiAgentController::cancelPlan/$1');
     });
 });

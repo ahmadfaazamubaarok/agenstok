@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AgentPlanService;
 use App\Libraries\AiActionService;
 use App\Libraries\AiChatHistoryService;
 use App\Libraries\GeminiAgentService;
@@ -77,9 +78,33 @@ class AiAgentController extends BaseController
                 'title'      => $session['title'],
                 'updated_at' => $session['updated_at'],
             ],
-            'messages'  => $historySvc->getMessages((int) $session['id'], $tenantId),
+            'messages'  => $this->attachPlans($historySvc->getMessages((int) $session['id'], $tenantId), $tenantId, $userId),
             'csrf_hash' => csrf_hash(),
         ]);
+    }
+
+    /**
+     * Sertakan kondisi terbaru rencana kerja pada pesan yang memuatnya (agar kartu rencana bertahan saat dibuka ulang).
+     *
+     * @param list<array<string, mixed>> $messages
+     * @return list<array<string, mixed>>
+     */
+    private function attachPlans(array $messages, int $tenantId, int $userId): array
+    {
+        $planSvc = new AgentPlanService();
+        foreach ($messages as &$msg) {
+            $uuid = (string) ($msg['meta']['plan_uuid'] ?? '');
+            if ($uuid === '') {
+                continue;
+            }
+            $plan = $planSvc->findByUuid($tenantId, $userId, $uuid);
+            if ($plan !== null) {
+                $msg['plan'] = $planSvc->present($plan);
+            }
+        }
+        unset($msg);
+
+        return $messages;
     }
 
     public function deleteSession(string $uuid): ResponseInterface
@@ -145,18 +170,21 @@ class AiAgentController extends BaseController
         $agent  = new GeminiAgentService();
         $result = $agent->chat($userId, $tenantId, $userRole, $tenantName, $message, $history, 'web');
 
+        $planData = null;
         if ($result['ok'] ?? false) {
+            $meta = [
+                'tools_used' => $result['tools_used'] ?? [],
+                'steps'      => $result['steps'] ?? [],
+            ];
+            if (is_array($result['plan'] ?? null)) {
+                $planSvc           = new AgentPlanService();
+                $plan              = $planSvc->create($tenantId, $userId, $sessionId, (string) $result['plan']['goal'], $result['plan']['steps'], $message);
+                $planData          = $planSvc->present($plan);
+                $meta['plan_uuid'] = $planData['uuid'];
+            }
+
             $historySvc->appendMessage($sessionId, $tenantId, 'user', $message);
-            $historySvc->appendMessage(
-                $sessionId,
-                $tenantId,
-                'model',
-                (string) ($result['reply'] ?? ''),
-                [
-                    'tools_used' => $result['tools_used'] ?? [],
-                    'steps'      => $result['steps'] ?? [],
-                ]
-            );
+            $historySvc->appendMessage($sessionId, $tenantId, 'model', (string) ($result['reply'] ?? ''), $meta);
             $updatedSession = $historySvc->findSessionByUuid($userId, $tenantId, (string) $session['uuid']);
         } else {
             $updatedSession = $session;
@@ -176,6 +204,7 @@ class AiAgentController extends BaseController
             'tools_used'      => $result['tools_used'] ?? [],
             'steps'           => $result['steps'] ?? [],
             'pending_actions' => $result['pending_actions'] ?? [],
+            'plan'            => $planData,
             'session'         => [
                 'uuid'       => $updatedSession['uuid'] ?? $session['uuid'],
                 'title'      => $updatedSession['title'] ?? $session['title'],
@@ -235,6 +264,9 @@ class AiAgentController extends BaseController
         };
         (new \App\Libraries\AgentActivityService())->log($tenantId, 'user', $userId, $eventType, $stepNote, null, null, ['action_token_hint' => substr($token, 0, 8)]);
 
+        // Draft yang berasal dari langkah rencana: tandai keputusannya agar rencana bisa lanjut.
+        (new AgentPlanService())->onActionResolved($tenantId, $userId, $token, $stepStatus, $stepNote);
+
         if ($sessionUuid !== '') {
             $historySvc = new AiChatHistoryService();
             $session    = $historySvc->findSessionByUuid($userId, $tenantId, $sessionUuid);
@@ -256,6 +288,98 @@ class AiAgentController extends BaseController
             'action_meta' => $result['meta'] ?? null,
             'csrf_hash'   => csrf_hash(),
         ]);
+    }
+
+    public function showPlan(string $uuid): ResponseInterface
+    {
+        [$plan, $error] = $this->loadPlan($uuid);
+        if ($error !== null) {
+            return $error;
+        }
+
+        return $this->planJson(['ok' => true, 'plan' => (new AgentPlanService())->present($plan)]);
+    }
+
+    public function approvePlan(string $uuid): ResponseInterface
+    {
+        [$plan, $error] = $this->loadPlan($uuid);
+        if ($error !== null) {
+            return $error;
+        }
+
+        $payload = $this->request->getJSON(true);
+        $skip    = is_array($payload['skip'] ?? null) ? array_values(array_filter($payload['skip'], 'is_numeric')) : [];
+
+        $planSvc = new AgentPlanService();
+        $res     = $planSvc->approve($plan, array_map('intval', $skip));
+        if (! $res['ok']) {
+            return $this->planJson(['ok' => false, 'error' => $res['error'], 'plan' => $planSvc->present($plan)], 422);
+        }
+
+        return $this->planJson(['ok' => true, 'plan' => $planSvc->present($res['plan'])]);
+    }
+
+    public function runPlanStep(string $uuid): ResponseInterface
+    {
+        [$plan, $error] = $this->loadPlan($uuid);
+        if ($error !== null) {
+            return $error;
+        }
+
+        // Satu langkah bisa memanggil Gemini beberapa putaran; beri waktu lebih dari batas default.
+        @set_time_limit(120);
+
+        $res = (new AgentPlanService())->runNextStep(
+            $plan,
+            new GeminiAgentService(),
+            (string) session()->get('auth_role'),
+            TenantContext::name()
+        );
+
+        return $this->planJson($res, ($res['ok'] ?? false) ? 200 : 409);
+    }
+
+    public function cancelPlan(string $uuid): ResponseInterface
+    {
+        [$plan, $error] = $this->loadPlan($uuid);
+        if ($error !== null) {
+            return $error;
+        }
+
+        $planSvc = new AgentPlanService();
+        $res     = $planSvc->cancel($plan);
+        if (! $res['ok']) {
+            return $this->planJson(['ok' => false, 'error' => $res['error'], 'plan' => $planSvc->present($plan)], 422);
+        }
+
+        return $this->planJson(['ok' => true, 'plan' => $planSvc->present($res['plan'])]);
+    }
+
+    /**
+     * @return array{0: array<string, mixed>|null, 1: ResponseInterface|null}
+     */
+    private function loadPlan(string $uuid): array
+    {
+        $userId   = (int) session()->get('auth_user_id');
+        $tenantId = (int) TenantContext::id();
+        if ($userId <= 0 || $tenantId <= 0) {
+            return [null, $this->unauthorizedJson()];
+        }
+
+        $plan = (new AgentPlanService())->findByUuid($tenantId, $userId, $uuid);
+        if ($plan === null) {
+            return [null, $this->planJson(['ok' => false, 'error' => 'Rencana tidak ditemukan.'], 404)];
+        }
+
+        return [$plan, null];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function planJson(array $data, int $status = 200): ResponseInterface
+    {
+        return $this->response->setStatusCode($status)->setJSON($data + ['csrf_hash' => csrf_hash()]);
     }
 
     public function officeState(): ResponseInterface
