@@ -14,6 +14,7 @@ Agenstok membantu UMKM dan distributor mengelola stok di banyak gudang. Asisten 
 - **Aktivitas & dampak agen.** Halaman **Aktivitas Agen** mencatat semua yang dikerjakan agen (rapat, usulan, pesanan otomatis, draft chat) dan semua keputusan manusia, lengkap dengan filter. Angka dampak 30 hari terakhir: produk kritis yang sudah dipesan, persentase usulan disetujui, pesanan dari agen, dan perkiraan waktu yang dihemat (asumsi perhitungannya ditampilkan terbuka).
 - **Pratinjau dampak sebelum menyetujui.** Setiap usulan restock menampilkan stok sebelum → sesudah, cukup untuk berapa hari, dan total biaya; ikut berubah saat jumlah atau pilihan produk diubah.
 - **Rencana kerja bertahap (*task decomposition* yang terlihat).** Untuk permintaan besar, misalnya *"siapkan stok Gudang Cabang untuk 2 minggu ke depan"*, agen tidak langsung bertindak. Ia menyusun rencana 2–6 langkah (tool `propose_plan`), lalu pengguna mencoret langkah yang tidak perlu dan menekan **Jalankan rencana**. Langkah dijalankan satu per satu dengan hasil langkah sebelumnya sebagai konteks. Status tiap langkah tampil langsung (menunggu → dikerjakan → selesai), dan langkah yang mengubah data berhenti di gerbang persetujuan draft. Rencana tersimpan di database, bisa dihentikan, dicoba ulang bila gagal, dan tetap ada saat halaman dibuka ulang.
+- **Kelola Supplier + agen menghubungi supplier lewat WhatsApp.** Menu **Supplier** menyimpan kontak, nomor WhatsApp, lama pengiriman, dan produk yang dipasok. Restock otomatis dipecah satu PO per supplier. Di halaman PO, agen menyusun pesan pesanan (barang, jumlah, gudang tujuan); Anda memeriksa lalu menekan **Kirim via WhatsApp**. WhatsApp toko ditautkan sekali lewat **scan QR** (perangkat tertaut, seperti WhatsApp Web) di tab Otonomi. Balasan supplier masuk ke halaman PO dan supplier, dirangkum agen (mis. "stok hanya 30 kg, harga naik, dikirim Jumat"), dan tercatat di Aktivitas Agen. Hanya pesan dari nomor supplier terdaftar yang disimpan; chat pribadi lain diabaikan. Lewat chat pun bisa: *"Tanyakan ke CV Kopi Nusantara apakah Robusta ready minggu ini"*. Bila WhatsApp belum tertaut, pesan dibuka lewat tautan wa.me.
 - **Tombol "Tanya Agen" di setiap halaman.** Detail produk, transaksi, pesanan, laporan, kartu stok, stok gudang (produk menipis/habis), dan kartu usulan agen punya tombol yang langsung membuka chat dengan pertanyaan sesuai halaman, misalnya *"Kenapa agen mengusulkan ini?"* atau *"Hitung restock Gula Aren di Gudang Cabang"*.
 - **Markas Agen AI 3D.** Kantor virtual (Three.js) tempat tim agen terlihat bekerja. Empat robot beranimasi (manajer, staf stok, staf audit, logistik) berjalan memutari perabot, duduk di meja, melambai, dan menari sesuai perintah chat dan langkah rencana yang sedang berjalan; klik robot untuk melihat tugasnya. Isi rak dan lampu status mengikuti kondisi stok asli tiap gudang, TV dinding menampilkan angka stok, forklift mengantar box saat transaksi disetujui, dan truk supplier datang saat pesanan dibuat. Siang/malam mengikuti jam WIB. Mode **Layar Penuh** menampilkan kantor dari ujung ke ujung dengan chat sebagai pop-up di kanan, ada **Tur** 9 langkah, dan kualitas grafis menyesuaikan perangkat secara otomatis.
 - **Asisten AI agentic (Gemini *function calling*).** 25 *tool*: 11 *tool* baca (cek stok per gudang, stok menipis, kartu stok, pergerakan stok, transaksi terbaru, rekomendasi restock, dan lainnya), 13 *tool* `prepare_*` untuk menyiapkan draft perubahan data, dan 1 *tool* `propose_plan` untuk menyusun rencana bertahap. Agen menjalankan hingga 5 putaran pemanggilan *tool* secara berurutan untuk satu perintah.
@@ -68,6 +69,9 @@ Salin `env` menjadi `.env`, lalu isi variabel berikut:
 | `GEMINI_MODEL` | Tidak | Nama model Gemini (bawaan: `gemini-3.5-flash-lite`) |
 | `GEMINI_MAX_TOOL_ROUNDS` | Tidak | Batas putaran *tool calling* per perintah, 1–10 (bawaan: 5) |
 | `GEMINI_TIMEOUT` | Tidak | Timeout panggilan API dalam detik, 5–60 (bawaan: 25) |
+| `WA_GATEWAY_URL` | Untuk WhatsApp | Alamat layanan `wa-gateway` (di Docker sudah diisi `compose.yaml`: `http://wa-gateway:3001`) |
+| `WA_GATEWAY_TOKEN` | Untuk WhatsApp | Token rahasia bersama aplikasi ↔ gateway. Di Docker diambil dari variabel lingkungan `WA_GATEWAY_TOKEN` (bawaan pengembangan: `agenstok-dev-wa-token`); **wajib diganti di produksi** |
+| `WA_MOCK` | Tidak | `1` = gateway berjalan dalam mode tiruan (tanpa WhatsApp sungguhan) untuk pengujian |
 | `GOOGLE_CLIENT_ID` | Tidak | Untuk login dengan Google |
 | `GOOGLE_CLIENT_SECRET` | Tidak | Untuk login dengan Google |
 | `GOOGLE_REDIRECT_URI` | Tidak | Untuk login dengan Google |
@@ -187,6 +191,16 @@ docker compose down
 3. Langkah dikerjakan satu per satu. Hasil tiap langkah dan jejak *tool*-nya muncul di kartu, sementara staf di kantor 3D berjalan ke rak gudang yang sedang diperiksa.
 4. Pada langkah yang menyiapkan pesanan, rencana berhenti dan menampilkan draft. Setujui draft untuk membuat PO, dan rencana lanjut sampai selesai.
 
+### D. Agen menghubungi supplier lewat WhatsApp
+
+1. Buka **Agen AI → Otonomi → WhatsApp Agen**, tekan **Hubungkan WhatsApp**, lalu pindai QR dari HP: *WhatsApp → Perangkat tertaut → Tautkan perangkat*. Gunakan nomor khusus toko.
+2. Buka **Supplier**: data demo sudah berisi tiga supplier fiktif beserta produk yang dipasok.
+3. Buka **Pesanan**, pilih pesanan yang masih terbuka. Di bagian **Supplier & WhatsApp**, agen sudah memilih supplier dan menyusun pesan. Periksa, lalu tekan **Kirim via WhatsApp**.
+4. Saat supplier membalas, balasan muncul di percakapan pesanan beserta **ringkasan agen**, dan menu Supplier diberi lencana.
+5. Atau lewat chat: *"Tanyakan ke CV Kopi Nusantara apakah Kopi Robusta ready 20 kg minggu ini"* → agen mencari supplier, menyiapkan draft, dan baru mengirim setelah Anda menekan **Kirim via WhatsApp**.
+
+> WhatsApp ditautkan sebagai perangkat tertaut memakai pustaka [Baileys](https://github.com/WhiskeySockets/Baileys) (bukan API resmi Meta). Pakai nomor khusus toko dan hindari pesan massal agar nomor tidak dibatasi WhatsApp.
+
 Contoh perintah lain:
 
 - "Produk apa saja yang stoknya menipis di semua gudang?"
@@ -218,6 +232,7 @@ Terima kasih kepada proyek dan layanan berikut:
 - [Google Gemini API](https://ai.google.dev/) — model AI dan *function calling*
 - [PHPUnit](https://phpunit.de/) (BSD-3-Clause), [Faker](https://fakerphp.org/) (MIT), [vfsStream](https://github.com/bovigo/vfsStream) (BSD-3-Clause) — pengujian
 - [MySQL](https://www.mysql.com/) dan [Docker](https://www.docker.com/) — basis data dan lingkungan pengembangan
+- [Baileys](https://github.com/WhiskeySockets/Baileys) (MIT) dan [node-qrcode](https://github.com/soldair/node-qrcode) (MIT) — gateway WhatsApp perangkat tertaut (`wa-gateway/`)
 - [three.js](https://threejs.org/) beserta addon resminya (GLTFLoader, SkeletonUtils, BufferGeometryUtils, RoomEnvironment, OrbitControls) — grafis 3D (MIT)
 - Model robot **RobotExpressive** karya [Tomás Laulhé (Quaternius)](https://quaternius.com/), dimodifikasi oleh [Don McCurdy](https://donmccurdy.com/) — CC0 1.0, disalin dari repositori three.js (`public/assets/models/robot/`)
 
@@ -231,5 +246,6 @@ Terima kasih kepada proyek dan layanan berikut:
 - [ ] **`.env` produksi**: `CI_ENVIRONMENT = production`, `tenant.baseDomain`, `tenant.appHost`, `GEMINI_API_KEY`, dan kredensial `SUPERADMIN_*` yang kuat.
 - [ ] **Cookie & HTTPS**: `App::$forceGlobalSecureRequests` dan `Cookie::$secure` otomatis aktif saat `production`; `Cookie::$domain` tetap kosong (*host-only* per subdomain).
 - [ ] **Migrasi & seeder**: jalankan `php spark migrate` dan `php spark db:seed SuperAdminSeeder`. **Jangan** jalankan `DemoSeeder` di produksi.
+- [ ] **WhatsApp agen**: jalankan layanan `wa-gateway` (Node 20+, ikut di `compose.yaml`) dengan volume persisten untuk sesi, set `WA_GATEWAY_TOKEN` yang panjang dan acak (sama di app dan gateway), dan pastikan gateway bisa memanggil `POST /webhooks/wa` pada aplikasi. Port 3001 cukup internal, jangan dibuka ke publik.
 - [ ] **Cron rapat pagi agen**: jadwalkan setiap pukul 06.00 WIB, contoh `0 6 * * * cd /path/ke/agenstok && php spark agen:rapat-pagi >> writable/logs/agen.log 2>&1` (di Hostinger: hPanel → Advanced → Cron Jobs).
 - [ ] **Backup database harian**: `mysqldump --single-transaction --routines --triggers`, dikompresi dan disimpan di luar server aplikasi dengan rotasi (mis. 7 harian, 4 mingguan).

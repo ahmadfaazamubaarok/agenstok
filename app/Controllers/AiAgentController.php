@@ -286,6 +286,7 @@ class AiAgentController extends BaseController
             'step_note'   => $stepNote,
             'action_type' => $result['action_type'] ?? null,
             'action_meta' => $result['meta'] ?? null,
+            'link'        => $result['link'] ?? null,
             'csrf_hash'   => csrf_hash(),
         ]);
     }

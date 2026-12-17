@@ -54,6 +54,11 @@
             <span class="dl-label">Min. Stok Default</span>
             <span class="dl-value"><?= esc(format_id_number($product['default_min_stock'], $dec)) ?> <?= esc($product['unit_name']) ?></span>
         </div>
+        <?php $prodSupplier = ! empty($product['default_supplier_id']) ? (new \App\Libraries\SupplierService())->find((int) \App\Libraries\TenantContext::id(), (int) $product['default_supplier_id']) : null; ?>
+        <div class="dl-row">
+            <span class="dl-label">Supplier utama</span>
+            <span class="dl-value"><?php if ($prodSupplier !== null): ?><a href="/suppliers/<?= esc($prodSupplier['uuid']) ?>"><?= esc($prodSupplier['name']) ?></a><?php else: ?><a href="/suppliers">Atur supplier</a><?php endif; ?></span>
+        </div>
         <div class="dl-row">
             <span class="dl-label">Harga Beli</span>
             <span class="dl-value"><?= esc(format_idr($product['purchase_price'] ?? 0)) ?></span>

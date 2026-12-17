@@ -49,6 +49,7 @@ class DemoSeeder extends Seeder
 
         // Riwayat 30 hari, transaksi janggal, pesanan terbuka, dan usulan agen untuk tenant budi.
         $this->call(AgentDemoSeeder::class);
+        $this->call(SupplierDemoSeeder::class);
     }
 
     private function seedBudi(int $superId): void

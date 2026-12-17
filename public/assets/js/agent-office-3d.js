@@ -799,6 +799,12 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
                 data.openPo += 1;
                 room.drawTv();
                 scheduleReset(9000);
+            } else if (d.action_type === 'supplier_message') {
+                setOfficeStatus('is-busy', 'Pesan ke Supplier', d.message || 'Logistik menghubungi supplier lewat WhatsApp.');
+                moveStaff('logistics', homes.logistics.x, homes.logistics.z, 'WA ke supplier ✓', true);
+                team.emote('logistics', 'Wave');
+                focusOn(homes.logistics.x, homes.logistics.z - 0.5);
+                scheduleReset(5000);
             } else {
                 setOfficeStatus('is-busy', 'Perubahan Disimpan', d.message || 'Tim agen telah memperbarui data.');
                 moveStaff('manager', mh.x, mh.z, 'Tersimpan!', true);

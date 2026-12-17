@@ -13,9 +13,25 @@ services:
       - .:/var/www/html
     environment:
       CI_ENVIRONMENT: development
+      # Gateway WhatsApp agen (perangkat tertaut). Ganti token untuk produksi.
+      WA_GATEWAY_URL: http://wa-gateway:3001
+      WA_GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-agenstok-dev-wa-token}
     depends_on:
       db:
         condition: service_healthy
+
+  wa-gateway:
+    build:
+      context: ./wa-gateway
+    container_name: stoq-wa
+    restart: unless-stopped
+    environment:
+      GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-agenstok-dev-wa-token}
+      WEBHOOK_URL: http://app/webhooks/wa
+      # 1 = mode tiruan (tanpa WhatsApp sungguhan) untuk pengujian.
+      WA_MOCK: ${WA_MOCK:-0}
+    volumes:
+      - stoq_wa_sessions:/data/sessions
 
   db:
     image: mysql:8.4
@@ -41,3 +57,4 @@ services:
 
 volumes:
   stoq_mysql_data:
+  stoq_wa_sessions:

@@ -1181,7 +1181,8 @@
             var confirmBtn = document.createElement('button');
             confirmBtn.type = 'button';
             confirmBtn.className = 'btn btn-primary btn-sm';
-            confirmBtn.textContent = 'Konfirmasi & Simpan';
+            confirmBtn.textContent = action.action_type === 'supplier_message' ? 'Kirim via WhatsApp' : 'Konfirmasi & Simpan';
+            if (action.action_type === 'supplier_message') confirmBtn.classList.add('stoq-wa-send-btn');
 
             // Draft yang bisa disunting: pengguna memilih produk dan mengubah jumlah sebelum menyetujui.
             var editor = Array.isArray(action.editable_items) && action.editable_items.length > 0
@@ -1236,6 +1237,16 @@
                     if (res.ok && data.ok) {
                         statusEl.className = 'stoq-ai-action-status is-ok';
                         statusEl.textContent = data.message || 'Berhasil diproses.';
+                        if (data.link) {
+                            var waLink = document.createElement('a');
+                            waLink.href = data.link;
+                            waLink.target = '_blank';
+                            waLink.rel = 'noopener';
+                            waLink.className = 'btn btn-sm stoq-wa-send-btn';
+                            waLink.style.marginLeft = '8px';
+                            waLink.textContent = 'Buka di WhatsApp';
+                            statusEl.appendChild(waLink);
+                        }
                         if (decision === 'confirm') {
                             notify(data.message || 'Data berhasil disimpan.', 'success');
                             emitAiEvent({
@@ -1839,4 +1850,105 @@
         });
     }
 
+})();
+
+// ===== WhatsApp agen: tautkan lewat QR (perangkat tertaut) =====
+(function initWhatsAppConnect() {
+    var box = document.querySelector('[data-wa-connect]');
+    if (!box) return;
+    var pill = box.querySelector('[data-wa-pill]');
+    var qrWrap = box.querySelector('[data-wa-qr]');
+    var qrImg = box.querySelector('[data-wa-qr-img]');
+    var info = box.querySelector('[data-wa-info]');
+    var connectBtn = box.querySelector('[data-wa-connect-btn]');
+    var logoutBtn = box.querySelector('[data-wa-logout-btn]');
+    var timer = null;
+    var lastState = '';
+
+    function csrf() {
+        var el = document.querySelector('input[name="csrf_test_name"]');
+        return el ? el.value : '';
+    }
+
+    function setCsrf(hash) {
+        if (!hash) return;
+        document.querySelectorAll('input[name="csrf_test_name"]').forEach(function (el) { el.value = hash; });
+    }
+
+    var LABELS = {
+        connected: 'Tersambung',
+        qr: 'Menunggu dipindai',
+        connecting: 'Menyambungkan…',
+        reconnecting: 'Menyambung ulang…',
+        disconnected: 'Belum tersambung',
+        unavailable: 'Gateway tidak aktif'
+    };
+
+    function render(s) {
+        var state = s.state || 'disconnected';
+        box.setAttribute('data-state', state);
+        pill.textContent = LABELS[state] || state;
+        pill.className = 'stoq-wa-pill is-' + state;
+        qrWrap.hidden = state !== 'qr' || !s.qr;
+        if (s.qr && state === 'qr') qrImg.src = s.qr;
+        connectBtn.hidden = !(state === 'disconnected');
+        logoutBtn.hidden = !(state === 'connected' || state === 'qr' || state === 'connecting' || state === 'reconnecting');
+        logoutBtn.textContent = state === 'connected' ? 'Putuskan' : 'Batalkan';
+
+        var text = '';
+        if (state === 'connected') {
+            text = 'Agen memakai nomor ' + (s.phone_label || s.phone || '') + (s.name ? ' (' + s.name + ')' : '') + '. Balasan dari nomor supplier terdaftar akan muncul di halaman pesanan dan supplier; chat lain tidak disimpan.';
+        } else if (state === 'unavailable') {
+            text = (s.error || 'Gateway WhatsApp belum berjalan.') + ' Jalankan layanan wa-gateway (docker compose up -d wa-gateway). Sementara itu pesan tetap bisa dikirim lewat tautan WhatsApp.';
+        } else if (state === 'disconnected') {
+            text = s.error || 'Tekan Hubungkan WhatsApp, lalu pindai QR dari HP.';
+        } else if (state !== 'qr') {
+            text = 'Menyiapkan sambungan ke WhatsApp…';
+        }
+        info.textContent = text;
+        info.hidden = text === '';
+
+        if (state === 'connected' && lastState && lastState !== 'connected' && window.stoqToast) {
+            window.stoqToast.show('WhatsApp agen tersambung.', 'success', 5000);
+        }
+        lastState = state;
+
+        clearTimeout(timer);
+        if (['qr', 'connecting', 'reconnecting'].indexOf(state) !== -1) timer = setTimeout(refresh, 3000);
+        else if (state === 'connected') timer = setTimeout(refresh, 30000);
+    }
+
+    async function refresh() {
+        try {
+            var res = await fetch('/agent/whatsapp/status', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            var data = await res.json();
+            setCsrf(data.csrf_hash);
+            render(data);
+        } catch (e) {
+            render({ state: 'unavailable', error: 'Status WhatsApp tidak dapat dimuat.' });
+        }
+    }
+
+    async function post(url) {
+        connectBtn.disabled = true;
+        logoutBtn.disabled = true;
+        try {
+            var res = await fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf() } });
+            var data = await res.json().catch(function () { return {}; });
+            setCsrf(data.csrf_hash);
+            render(data);
+        } catch (e) {
+            if (window.stoqToast) window.stoqToast.show('Gagal menghubungi server.', 'error', 5000);
+        } finally {
+            connectBtn.disabled = false;
+            logoutBtn.disabled = false;
+        }
+    }
+
+    connectBtn.addEventListener('click', function () { pill.textContent = 'Menyiapkan QR…'; post('/agent/whatsapp/connect'); });
+    logoutBtn.addEventListener('click', function () {
+        if (lastState === 'connected' && !window.confirm('Putuskan WhatsApp dari agen? Agen tidak bisa lagi mengirim atau membaca pesan supplier.')) return;
+        post('/agent/whatsapp/logout');
+    });
+    refresh();
 })();

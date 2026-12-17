@@ -80,8 +80,10 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'tenant',
-            'csrf',
+            // Webhook gateway WhatsApp datang dari layanan internal (tanpa subdomain tenant & tanpa sesi),
+            // diamankan dengan token rahasia bersama di WebhookController.
+            'tenant' => ['except' => ['webhooks/*']],
+            'csrf'   => ['except' => ['webhooks/*']],
             'invalidchars',
         ],
         'after' => [

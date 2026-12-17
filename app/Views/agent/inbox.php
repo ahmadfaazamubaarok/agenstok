@@ -163,6 +163,8 @@ $limit     = (int) $val('auto_restock_limit');
 
 <!-- PANEL 3: OTONOMI -->
 <section class="stoq-agent-tab-panel" data-agent-panel="settings" <?= $activeTab !== 'settings' ? 'hidden' : '' ?>>
+    <?= view('agent/_whatsapp_connect') ?>
+
     <form method="post" action="/agent/settings" class="stoq-agent-settings">
         <?= csrf_field() ?>
         <input type="hidden" name="_submitted" value="1">

@@ -123,4 +123,46 @@ $sourceLabel = match ($po['source']) {
         <?php endif; ?>
     </div>
 </div>
+
+<?php if (! empty($isOwner)): ?>
+<div class="card stoq-po-supplier" id="supplier-whatsapp" style="margin-top:var(--space-lg);">
+    <div class="stoq-po-supplier-head">
+        <div>
+            <h2 style="margin:0;font-size:18px;">Supplier & WhatsApp</h2>
+            <div style="color:var(--color-ink-muted);font-size:13px;">Agen menyusun pesan pesanan. Anda memeriksa, lalu mengirimkannya ke supplier.</div>
+        </div>
+        <form method="post" action="/purchase-orders/<?= esc($po['uuid']) ?>/supplier" class="stoq-po-supplier-pick">
+            <?= csrf_field() ?>
+            <label class="sr-only" for="po_supplier">Supplier</label>
+            <select id="po_supplier" name="supplier_id" class="form-input" onchange="this.form.submit()">
+                <option value="">— Pilih supplier —</option>
+                <?php foreach ($supplierOptions as $opt): ?>
+                    <option value="<?= (int) $opt['id'] ?>" <?= $supplier !== null && (int) $supplier['id'] === $opt['id'] ? 'selected' : '' ?>><?= esc($opt['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <noscript><button type="submit" class="btn btn-outline btn-sm">Simpan</button></noscript>
+        </form>
+    </div>
+    <?php if ($supplierOptions === []): ?>
+        <div class="alert alert-warning" style="margin-top:var(--space-md);">Belum ada supplier. <a href="/suppliers">Tambah supplier</a> beserta nomor WhatsApp-nya.</div>
+    <?php elseif ($supplier === null): ?>
+        <p style="margin:var(--space-md) 0 0;color:var(--color-ink-muted);font-size:14px;">Pilih supplier tujuan pesanan ini untuk menyiapkan pesan WhatsApp.</p>
+    <?php else: ?>
+        <?php if ($po['supplier_id'] === null): ?>
+            <div class="form-hint" style="margin-top:var(--space-sm);">Disarankan agen: <?= esc($supplier['name']) ?> (supplier utama semua produk di pesanan ini).</div>
+        <?php endif; ?>
+        <div style="margin-top:var(--space-md);">
+            <?= view('suppliers/_wa_thread', [
+                'thread'    => $thread,
+                'waStatus'  => $waStatus,
+                'action'    => '/purchase-orders/' . $po['uuid'] . '/whatsapp',
+                'draft'     => in_array($po['status'], ['ordered', 'partial'], true) && array_filter($thread, static fn ($m) => $m['direction'] === 'out') === [] ? $draft : '',
+                'supplier'  => $supplier,
+                'hidePo'    => true,
+                'emptyNote' => 'Pesanan ini belum dikirim ke supplier.',
+            ]) ?>
+        </div>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 <?= $this->endSection() ?>

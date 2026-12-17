@@ -548,6 +548,43 @@ class AiToolRegistry
             ];
         }
 
+        if ($isOwner) {
+            $declarations[] = [
+                'name'        => 'list_suppliers',
+                'description' => 'Ambil daftar supplier aktif (id, nama, kontak, nomor WhatsApp, lama pengiriman, produk yang dipasok, PO terbuka) dan status WhatsApp agen.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'search' => ['type' => 'STRING', 'description' => 'Kata kunci nama supplier/kontak (opsional).'],
+                    ],
+                ],
+            ];
+            $declarations[] = [
+                'name'        => 'get_supplier_messages',
+                'description' => 'Baca percakapan WhatsApp dengan supplier (pesan terkirim dan balasan supplier beserta ringkasannya). Isi supplier_id atau po_no.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'supplier_id' => ['type' => 'INTEGER', 'description' => 'ID supplier dari list_suppliers.'],
+                        'po_no'       => ['type' => 'STRING', 'description' => 'Nomor pesanan, mis. PO-202612-0005.'],
+                    ],
+                ],
+            ];
+            $declarations[] = [
+                'name'        => 'prepare_supplier_message',
+                'description' => 'Siapkan DRAFT pesan WhatsApp ke supplier (mis. kirim pesanan, tanya ketersediaan/tanggal kirim). Pesan baru terkirim setelah pengguna menekan konfirmasi.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'supplier_id' => ['type' => 'INTEGER', 'description' => 'ID supplier dari list_suppliers.'],
+                        'message'     => ['type' => 'STRING', 'description' => 'Isi pesan WhatsApp lengkap, sopan, Bahasa Indonesia, sebut nama toko dan detail barang bila relevan.'],
+                        'po_no'       => ['type' => 'STRING', 'description' => 'Nomor pesanan terkait (opsional).'],
+                    ],
+                    'required'   => ['supplier_id', 'message'],
+                ],
+            ];
+        }
+
         // Aksi yang dimatikan Owner di Pengaturan Otonomi tidak diberikan ke agen sama sekali.
         return array_values(array_filter(
             $declarations,
@@ -593,8 +630,133 @@ class AiToolRegistry
             'prepare_update_unit'            => $this->execPrepareUpdateUnit($args, $userId, $tenantId, $userRole),
             'prepare_archive_restore_entity' => $this->execPrepareArchiveRestore($args, $userId, $tenantId, $userRole),
             'prepare_reverse_transaction'    => $this->execPrepareReverseTransaction($args, $userId, $tenantId, $userRole),
+            'list_suppliers'                 => $this->execListSuppliers($args, $tenantId, $userRole),
+            'get_supplier_messages'          => $this->execSupplierMessages($args, $tenantId, $userRole),
+            'prepare_supplier_message'       => $this->execPrepareSupplierMessage($args, $userId, $tenantId, $userRole),
             default                          => ['error' => 'Tool tidak dikenal: ' . $toolName],
         };
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execListSuppliers(array $args, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengakses data supplier.'];
+        }
+        $svc  = new SupplierService();
+        $rows = $svc->list($tenantId, 'active', (string) ($args['search'] ?? ''));
+        $out  = [];
+        foreach (array_slice($rows, 0, 30) as $r) {
+            $products = array_column(array_slice($svc->products($tenantId, (int) $r['id']), 0, 8), 'name');
+            $out[]    = [
+                'id'             => (int) $r['id'],
+                'name'           => (string) $r['name'],
+                'contact_name'   => $r['contact_name'],
+                'whatsapp'       => $r['phone'] !== null ? SupplierService::formatPhone($r['phone']) : null,
+                'lead_time_days' => (int) $r['lead_time_days'],
+                'products'       => $products,
+                'open_po_count'  => (int) $r['open_po_count'],
+                'unread_replies' => (int) $r['unread_count'],
+            ];
+        }
+
+        return [
+            'suppliers'          => $out,
+            'whatsapp_connected' => (new WhatsAppGateway())->isConnected($tenantId),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execSupplierMessages(array $args, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat membaca percakapan supplier.'];
+        }
+        $supplierId = isset($args['supplier_id']) ? (int) $args['supplier_id'] : null;
+        $poId       = null;
+        if (! empty($args['po_no'])) {
+            $po = \Config\Database::connect()->table('purchase_orders')->select('id')->where('tenant_id', $tenantId)->where('po_no', trim((string) $args['po_no']))->get()->getRowArray();
+            if (! is_array($po)) {
+                return ['error' => 'Pesanan ' . $args['po_no'] . ' tidak ditemukan.'];
+            }
+            $poId = (int) $po['id'];
+        }
+        if ($supplierId === null && $poId === null) {
+            return ['error' => 'Isi supplier_id atau po_no.'];
+        }
+
+        helper('format');
+        $msgs = (new SupplierMessageService())->thread($tenantId, $supplierId, $poId, 20);
+
+        return ['messages' => array_map(static fn (array $m): array => [
+            'from'     => $m['direction'] === 'out' ? 'toko' : 'supplier',
+            'supplier' => $m['supplier_name'],
+            'po_no'    => $m['po_no'],
+            'status'   => $m['status'],
+            'text'     => mb_substr((string) $m['body'], 0, 600),
+            'summary'  => $m['agent_summary'],
+            'at_wib'   => format_wib($m['created_at']),
+        ], $msgs)];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execPrepareSupplierMessage(array $args, int $userId, int $tenantId, string $userRole): array
+    {
+        if ($userRole !== UserRole::OWNER) {
+            return ['error' => 'Hanya Owner yang dapat mengirim pesan ke supplier.'];
+        }
+        $supplier = (new SupplierService())->find($tenantId, (int) ($args['supplier_id'] ?? 0));
+        if ($supplier === null || $supplier['archived_at'] !== null) {
+            return ['error' => 'Supplier tidak ditemukan. Panggil list_suppliers untuk mendapatkan ID yang benar.'];
+        }
+        if (empty($supplier['phone'])) {
+            return ['error' => 'Supplier ' . $supplier['name'] . ' belum punya nomor WhatsApp. Minta pengguna melengkapinya di menu Supplier.'];
+        }
+        $message = trim(str_replace("\r\n", "\n", (string) ($args['message'] ?? '')));
+        if ($message === '' || mb_strlen($message) > SupplierMessageService::MAX_LENGTH) {
+            return ['error' => 'Isi pesan kosong atau terlalu panjang (maks ' . SupplierMessageService::MAX_LENGTH . ' karakter).'];
+        }
+        $poId = null;
+        $poNo = trim((string) ($args['po_no'] ?? ''));
+        if ($poNo !== '') {
+            $po = \Config\Database::connect()->table('purchase_orders')->select('id')->where('tenant_id', $tenantId)->where('po_no', $poNo)->get()->getRowArray();
+            if (! is_array($po)) {
+                return ['error' => 'Pesanan ' . $poNo . ' tidak ditemukan.'];
+            }
+            $poId = (int) $po['id'];
+        }
+
+        $connected = (new WhatsAppGateway())->isConnected($tenantId);
+        $lines     = [
+            'Ke: ' . $supplier['name'] . ' (' . SupplierService::formatPhone($supplier['phone']) . ')',
+            $poNo !== '' ? 'Pesanan: ' . $poNo : null,
+            $connected ? 'Dikirim langsung dari WhatsApp toko setelah Anda konfirmasi.' : 'WhatsApp agen belum tersambung: setelah konfirmasi, pesan dibuka di WhatsApp Anda.',
+            '———',
+        ];
+        $lines = array_values(array_filter($lines, static fn ($l) => $l !== null));
+        foreach (array_slice(explode("\n", $message), 0, 14) as $ln) {
+            $lines[] = $ln === '' ? ' ' : $ln;
+        }
+
+        $pending = $this->actions->createPending(
+            $userId,
+            $tenantId,
+            'supplier_message',
+            'Draft Pesan WhatsApp ke ' . $supplier['name'],
+            $lines,
+            ['supplier_id' => (int) $supplier['id'], 'message' => $message, 'po_id' => $poId]
+        );
+
+        return ['status' => 'pending_confirmation', 'pending_action' => $pending];
     }
 
     /**

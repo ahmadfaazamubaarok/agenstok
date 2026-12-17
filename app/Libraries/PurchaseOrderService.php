@@ -75,7 +75,7 @@ class PurchaseOrderService
         }
 
         $rows = $db->table('products p')
-            ->select('p.id, p.name, p.purchase_price, u.name AS unit_name, u.allow_decimal')
+            ->select('p.id, p.name, p.purchase_price, p.default_supplier_id, u.name AS unit_name, u.allow_decimal')
             ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
             ->where('p.tenant_id', $tenantId)
             ->where('p.archived_at IS NULL', null, false)
@@ -114,6 +114,20 @@ class PurchaseOrderService
             ];
         }
 
+        // Supplier: dari meta, atau otomatis bila semua produk punya supplier utama yang sama.
+        $supplier = null;
+        if (! empty($meta['supplier_id'])) {
+            $supplier = (new SupplierService())->find($tenantId, (int) $meta['supplier_id']);
+        } else {
+            $sids = array_values(array_unique(array_map(static fn (array $p) => $p['default_supplier_id'], array_intersect_key($products, $lines))));
+            if (count($sids) === 1 && $sids[0] !== null) {
+                $supplier = (new SupplierService())->find($tenantId, (int) $sids[0]);
+            }
+        }
+        if ($supplier !== null && $supplier['archived_at'] !== null) {
+            $supplier = null;
+        }
+
         $total        = array_sum(array_map(static fn (array $l): float => $l['ordered_qty'] * $l['unit_price'], $lines));
         $expectedDate = trim((string) ($meta['expected_date'] ?? ''));
         if ($expectedDate !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $expectedDate)) {
@@ -134,7 +148,8 @@ class PurchaseOrderService
                 'status'         => self::STATUS_ORDERED,
                 'source'         => in_array($meta['source'] ?? '', ['agent', 'agent_auto', 'chat', 'manual'], true) ? $meta['source'] : 'manual',
                 'proposal_id'    => isset($meta['proposal_id']) ? (int) $meta['proposal_id'] : null,
-                'supplier_name'  => $this->nullable($meta['supplier_name'] ?? null, 120),
+                'supplier_id'    => $supplier !== null ? (int) $supplier['id'] : null,
+                'supplier_name'  => $supplier !== null ? $supplier['name'] : $this->nullable($meta['supplier_name'] ?? null, 120),
                 'notes'          => $this->nullable($meta['notes'] ?? null, 2000),
                 'expected_date'  => $expectedDate !== '' ? $expectedDate : null,
                 'total_estimate' => round($total, 2),
@@ -176,7 +191,70 @@ class PurchaseOrderService
             'items'        => count($lines),
         ], $tenantId, $userId);
 
-        return ['ok' => true, 'id' => $poId, 'uuid' => $uuid, 'po_no' => $poNo, 'total' => round($total, 2)];
+        return [
+            'ok'            => true,
+            'id'            => $poId,
+            'uuid'          => $uuid,
+            'po_no'         => $poNo,
+            'total'         => round($total, 2),
+            'supplier_id'   => $supplier !== null ? (int) $supplier['id'] : null,
+            'supplier_name' => $supplier !== null ? (string) $supplier['name'] : null,
+        ];
+    }
+
+    /**
+     * Buat pesanan yang dipecah per supplier utama produk (satu PO untuk tiap supplier,
+     * produk tanpa supplier dikumpulkan dalam satu PO tersendiri).
+     *
+     * @param list<array<string, mixed>> $items
+     * @param array<string, mixed>       $meta
+     * @return array{ok: bool, error?: string, orders?: list<array<string, mixed>>, po_no?: string, uuid?: string, total?: float}
+     */
+    public function createPerSupplier(int $userId, int $tenantId, int $warehouseId, array $items, array $meta = []): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn ($it): int => (int) ($it['product_id'] ?? 0), $items))));
+        $map = [];
+        if ($ids !== []) {
+            foreach (Database::connect()->table('products p')
+                ->select('p.id, p.default_supplier_id')
+                ->join('suppliers s', 's.id = p.default_supplier_id AND s.archived_at IS NULL', 'left')
+                ->select('s.id AS active_supplier')
+                ->where('p.tenant_id', $tenantId)
+                ->whereIn('p.id', $ids)
+                ->get()->getResultArray() as $r) {
+                $map[(int) $r['id']] = $r['active_supplier'] !== null ? (int) $r['active_supplier'] : 0;
+            }
+        }
+
+        $groups = [];
+        foreach ($items as $it) {
+            $groups[$map[(int) ($it['product_id'] ?? 0)] ?? 0][] = $it;
+        }
+        if (count($groups) <= 1) {
+            $res = $this->create($userId, $tenantId, $warehouseId, $items, $meta);
+
+            return $res['ok'] ? $res + ['orders' => [$res]] : $res;
+        }
+
+        $orders = [];
+        foreach ($groups as $sid => $groupItems) {
+            $res = $this->create($userId, $tenantId, $warehouseId, $groupItems, $meta + ($sid > 0 ? ['supplier_id' => $sid] : []));
+            if (! $res['ok']) {
+                if ($orders === []) {
+                    return $res;
+                }
+                break;
+            }
+            $orders[] = $res;
+        }
+
+        return [
+            'ok'     => true,
+            'orders' => $orders,
+            'po_no'  => implode(', ', array_column($orders, 'po_no')),
+            'uuid'   => (string) $orders[0]['uuid'],
+            'total'  => round(array_sum(array_column($orders, 'total')), 2),
+        ];
     }
 
     /**

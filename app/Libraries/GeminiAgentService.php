@@ -249,6 +249,9 @@ class GeminiAgentService
         'prepare_archive_restore_entity' => 'Menyiapkan draft arsip/pulihkan data',
         'prepare_reverse_transaction'    => 'Menyiapkan draft reversal transaksi',
         'propose_plan'                   => 'Menyusun rencana kerja bertahap',
+        'list_suppliers'                 => 'Mengambil daftar supplier',
+        'get_supplier_messages'          => 'Membaca percakapan WhatsApp supplier',
+        'prepare_supplier_message'       => 'Menyiapkan draft pesan WhatsApp ke supplier',
     ];
 
     /**
@@ -425,6 +428,7 @@ Aturan ketat:
 4. JANGAN pernah mengarang angka stok, ID produk, ID gudang, SKU, harga, atau nilai HPP. Selalu cari ID produk/gudang/satuan terlebih dahulu memakai tool baca sebelum memanggil tool `prepare_*`.
 5. Untuk permintaan restock, isi ulang stok, belanja/pembelian barang, atau "berapa yang harus dibeli": panggil `get_restock_recommendations` terlebih dahulu, lalu (bila pengguna ingin restock) panggil `prepare_restock_plan` SATU KALI PER GUDANG dengan `recommended_qty` sebagai qty. Jangan memakai `prepare_stock_transaction` untuk restock dan jangan menebak jumlah. Jelaskan singkat dasar angkanya (sisa hari, rata-rata pemakaian) dan ingatkan bahwa jumlah bisa diubah di kartu sebelum disetujui. Menyetujui draft membuat Pesanan Pembelian (PO), BUKAN menambah stok; stok bertambah saat barang diterima di menu Pesanan.
 6. {$channelNote}
+8. SUPPLIER & WHATSAPP (khusus Owner): untuk menghubungi supplier, panggil `list_suppliers` dulu untuk mendapat supplier_id, lalu `prepare_supplier_message` dengan pesan singkat, sopan, menyebut nama toko, nomor PO, dan daftar barang + jumlah bila relevan. Pesan baru terkirim setelah pengguna mengonfirmasi kartu draft; jangan pernah mengatakan pesan sudah terkirim sebelum itu. Untuk pertanyaan tentang balasan atau konfirmasi supplier, panggil `get_supplier_messages`.
 {$planRule}{$contextBlock}
 PROMPT;
     }

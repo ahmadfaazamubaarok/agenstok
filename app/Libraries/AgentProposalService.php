@@ -278,7 +278,7 @@ class AgentProposalService
             return ['ok' => false, 'error' => $applied['error']];
         }
 
-        $res = (new PurchaseOrderService())->create($userId, $tenantId, (int) $payload['warehouse_id'], $applied['items'], [
+        $res = (new PurchaseOrderService())->createPerSupplier($userId, $tenantId, (int) $payload['warehouse_id'], $applied['items'], [
             'source'      => $source,
             'proposal_id' => (int) $proposal['id'],
             'notes'       => $source === 'agent_auto' ? 'Dibuat otomatis oleh agen (di bawah batas otonomi)' : 'Dari usulan rapat pagi agen',

@@ -13,6 +13,7 @@ $routes->get('/auth/google/callback', 'AuthController::googleCallback');
 $routes->get('/auth/google/complete', 'AuthController::googleComplete');
 $routes->get('/auth/handoff', 'AuthController::handoff');
 $routes->get('/impersonate/enter', 'ImpersonateController::enter');
+$routes->post('/webhooks/wa', 'WebhookController::whatsapp');
 
 $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes): void {
     $routes->post('/impersonate/exit', 'ImpersonateController::exit');
@@ -91,6 +92,23 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('agent/proposals/(:segment)/reject', 'AgentInboxController::reject/$1');
         $routes->post('agent/proposals/(:segment)/dismiss', 'AgentInboxController::dismiss/$1');
         $routes->post('purchase-orders/(:segment)/cancel', 'PurchaseOrderController::cancel/$1');
+        $routes->post('purchase-orders/(:segment)/supplier', 'PurchaseOrderController::setSupplier/$1');
+        $routes->post('purchase-orders/(:segment)/whatsapp', 'PurchaseOrderController::sendWhatsApp/$1');
+
+        // Kelola supplier
+        $routes->get('suppliers', 'SupplierController::index');
+        $routes->post('suppliers', 'SupplierController::create');
+        $routes->get('suppliers/(:segment)', 'SupplierController::show/$1');
+        $routes->get('suppliers/(:segment)/edit', 'SupplierController::edit/$1');
+        $routes->post('suppliers/(:segment)', 'SupplierController::update/$1');
+        $routes->post('suppliers/(:segment)/archive', 'SupplierController::archive/$1');
+        $routes->post('suppliers/(:segment)/restore', 'SupplierController::restore/$1');
+        $routes->post('suppliers/(:segment)/whatsapp', 'SupplierController::sendWhatsApp/$1');
+
+        // WhatsApp agen (perangkat tertaut lewat QR)
+        $routes->get('agent/whatsapp/status', 'WhatsAppController::status');
+        $routes->post('agent/whatsapp/connect', 'WhatsAppController::connect');
+        $routes->post('agent/whatsapp/logout', 'WhatsAppController::logout');
     });
 
     // Stock, Inventory, Reports & Transaction Routes (Owner + permitted Warehouse Admin)

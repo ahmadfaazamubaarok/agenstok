@@ -106,7 +106,8 @@ class AiActionService
             'archive_restore_entity' => $this->executeArchiveRestore($userId, $payload),
             'reverse_transaction'    => $this->executeReverseTransaction($userId, $tenantId, $payload),
             'restock_plan'           => $this->executeRestockPlan($userId, $tenantId, $payload, $itemOverrides),
-            default                  => ['ok' => false, 'error' => 'Jenis aksi tidak dikenal.'],
+            'supplier_message'       => $this->executeSupplierMessage($userId, $tenantId, $payload),
+            default                 => ['ok' => false, 'error' => 'Jenis aksi tidak dikenal.'],
         };
 
         if ($result['ok'] ?? false) {
@@ -357,7 +358,7 @@ class AiActionService
             return ['ok' => false, 'error' => $applied['error']];
         }
 
-        $res = (new PurchaseOrderService())->create($userId, $tenantId, (int) ($payload['warehouse_id'] ?? 0), $applied['items'], [
+        $res = (new PurchaseOrderService())->createPerSupplier($userId, $tenantId, (int) ($payload['warehouse_id'] ?? 0), $applied['items'], [
             'source' => (string) ($payload['source'] ?? 'chat'),
             'notes'  => trim((string) ($payload['notes'] ?? '')) ?: 'Dibuat dari rekomendasi Asisten AI',
         ]);
@@ -367,9 +368,31 @@ class AiActionService
 
         return [
             'ok'      => true,
-            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . ', estimasi Rp ' . number_format((float) $res['total'], 0, ',', '.') . '). Stok bertambah saat barang diterima di gudang.',
+            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . ', estimasi Rp ' . number_format((float) $res['total'], 0, ',', '.') . '). Stok bertambah saat barang diterima di gudang.'
+                . (count($res['orders'] ?? []) > 1 ? ' Pesanan dipecah per supplier.' : '')
+                . ' Kirim pesanan ke supplier lewat WhatsApp dari halaman pesanan.',
             'data'    => $res,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function executeSupplierMessage(int $userId, int $tenantId, array $payload): array
+    {
+        $res = (new SupplierMessageService())->send(
+            $userId,
+            $tenantId,
+            (int) ($payload['supplier_id'] ?? 0),
+            (string) ($payload['message'] ?? ''),
+            isset($payload['po_id']) ? (int) $payload['po_id'] : null
+        );
+        if (! $res['ok']) {
+            return ['ok' => false, 'error' => $res['error']];
+        }
+
+        return ['ok' => true, 'message' => $res['message'], 'link' => $res['link'] ?? null];
     }
 
     /**
