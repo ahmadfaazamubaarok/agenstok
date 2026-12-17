@@ -12,6 +12,7 @@
         <div class="stoq-ai-toolbar" style="border:none;padding:0;background:transparent;">
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiNewSessionBtn">+ Sesi</button>
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiHistoryToggleBtn" aria-expanded="false">Riwayat</button>
+            <button type="button" class="stoq-ai-popup-close" id="stoqAiPopupClose" aria-label="Tutup chat">&times;</button>
         </div>
     </div>
 

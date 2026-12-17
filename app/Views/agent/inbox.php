@@ -24,7 +24,7 @@ $limit     = (int) $val('auto_restock_limit');
 
 <div class="stoq-agent-3d-workspace" id="stoqAgentWorkspace">
     <div class="stoq-agent-stage-full">
-        <?= view('agent/_office_stage', ['warehouses' => $warehouses, 'pending' => $pending, 'lastRun' => $lastRun]) ?>
+        <?= view('agent/_office_stage', ['warehouses' => $warehouses, 'pending' => $pending, 'lastRun' => $lastRun, 'openPo' => $openPo ?? 0]) ?>
     </div>
     <?= view('agent/_chat_panel') ?>
 </div>
@@ -32,7 +32,8 @@ $limit     = (int) $val('auto_restock_limit');
 <script type="importmap">
 {
     "imports": {
-        "three": "/assets/vendor/three/three.module.min.js"
+        "three": "/assets/vendor/three/three.module.min.js",
+        "three/addons/": "/assets/vendor/three/addons/"
     }
 }
 </script>

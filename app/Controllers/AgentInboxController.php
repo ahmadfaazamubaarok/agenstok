@@ -84,6 +84,7 @@ class AgentInboxController extends BaseController
             'filter'     => $filter,
             'settings'   => (new AgentSettingsService())->get($tenantId),
             'warehouses' => $warehouses,
+            'openPo'     => (new \App\Libraries\PurchaseOrderService())->countOpen($userId, $tenantId),
         ]);
     }
 
