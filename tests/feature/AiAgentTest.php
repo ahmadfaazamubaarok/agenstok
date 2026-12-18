@@ -397,5 +397,76 @@ final class AiAgentTest extends CIUnitTestCase
 
         $whRow = $this->db->table('warehouses')->where('tenant_id', $this->tenantId)->where('name', 'Gudang Baru AI')->get()->getRowArray();
         $this->assertNotNull($whRow);
+
+        // Kantor 3D memakai data gudang baru ini untuk membangun raknya tanpa muat ulang halaman.
+        $this->assertSame('Gudang Baru AI', $whRes['meta']['warehouse']['name'] ?? null);
+        $this->assertSame((int) $whRow['id'], $whRes['meta']['warehouse']['id'] ?? null);
+    }
+
+    public function testAgentProductDraftsAlwaysGetUniqueSku(): void
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->table('units')->insert([
+            'tenant_id'     => $this->tenantId,
+            'name'          => 'Pcs',
+            'allow_decimal' => 0,
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+        $unitId = (int) $this->db->insertID();
+
+        // Produk lama yang diarsipkan tetap memegang SKU-nya.
+        $this->db->table('products')->insert([
+            'tenant_id'   => $this->tenantId,
+            'sku'         => 'PRD-0001',
+            'name'        => 'Teh Lama',
+            'unit_id'     => $unitId,
+            'archived_at' => $now,
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ]);
+
+        $registry  = new AiToolRegistry();
+        $actionSvc = new AiActionService();
+        $prepare   = fn (array $args): array => $registry->execute('prepare_create_product', $args + ['unit_id' => $unitId], $this->ownerId, $this->tenantId, UserRole::OWNER);
+
+        // Beberapa draft sebelum ada yang dikonfirmasi tidak boleh mendapat SKU yang sama.
+        $a = $prepare(['name' => 'Kopi Sachet']);
+        $b = $prepare(['name' => 'Gula Pasir']);
+        $this->assertSame('pending_confirmation', $a['status'] ?? '');
+        $this->assertSame('pending_confirmation', $b['status'] ?? '');
+        $this->assertSame('PRD-0002', $a['sku']);
+        $this->assertSame('PRD-0003', $b['sku']);
+
+        // SKU karangan agen yang bentrok dengan draft lain atau produk (arsip) ditolak dengan saran pengganti.
+        $dupDraft = $prepare(['name' => 'Teh Celup', 'sku' => 'prd-0002']);
+        $this->assertStringContainsString('sudah dipakai draft', (string) ($dupDraft['error'] ?? ''));
+        $this->assertSame('PRD-0004', $dupDraft['suggested_sku'] ?? null);
+
+        $dupProduct = $prepare(['name' => 'Teh Celup', 'sku' => 'PRD-0001']);
+        $this->assertStringContainsString('Teh Lama', (string) ($dupProduct['error'] ?? ''));
+
+        // Konfirmasi urutan terbalik: keduanya tersimpan dengan SKU berbeda.
+        foreach ([$b, $a] as $draft) {
+            $res = $actionSvc->resolve($this->ownerId, $this->tenantId, (string) $draft['pending_action']['token'], 'confirm');
+            $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        }
+        $skus = array_column($this->db->table('products')->where('tenant_id', $this->tenantId)->orderBy('sku')->get()->getResultArray(), 'sku');
+        $this->assertSame(['PRD-0001', 'PRD-0002', 'PRD-0003'], $skus);
+
+        // SKU otomatis yang keburu dipakai produk lain sebelum draft dikonfirmasi diganti SKU baru.
+        $c = $prepare(['name' => 'Minyak Goreng']);
+        $this->db->table('products')->insert([
+            'tenant_id'  => $this->tenantId,
+            'sku'        => (string) $c['sku'],
+            'name'       => 'Dibuat Manual',
+            'unit_id'    => $unitId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $res = $actionSvc->resolve($this->ownerId, $this->tenantId, (string) $c['pending_action']['token'], 'confirm');
+        $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        $minyak = $this->db->table('products')->where('tenant_id', $this->tenantId)->where('name', 'Minyak Goreng')->get()->getRowArray();
+        $this->assertNotSame($c['sku'], $minyak['sku']);
     }
 }

@@ -392,7 +392,7 @@ class AiToolRegistry
                         ],
                         'sku' => [
                             'type'        => 'STRING',
-                            'description' => 'Kode SKU (opsional, otomatis dibuat jika kosong).',
+                            'description' => 'Kode SKU unik (opsional). Sebaiknya DIKOSONGKAN agar sistem membuat SKU unik otomatis. Hanya isi bila Owner menyebutkan SKU tertentu; jangan pernah memakai SKU yang sama untuk dua produk.',
                         ],
                         'category_id' => [
                             'type'        => 'INTEGER',
@@ -1381,8 +1381,24 @@ class AiToolRegistry
         }
 
         $productSvc = new ProductService();
-        if ($sku === '') {
+        $skuAuto    = $sku === '';
+        if ($skuAuto) {
             $sku = $productSvc->suggestSku();
+        } else {
+            // SKU wajib unik: tolak SKU yang sudah dipakai produk atau draft lain, beri saran pengganti.
+            if (mb_strlen($sku) > 64) {
+                return ['error' => 'SKU maksimal 64 karakter.'];
+            }
+            $taken = $productSvc->findBySku($sku);
+            if ($taken !== null || $productSvc->isSkuReserved($sku)) {
+                $owner = $taken !== null ? 'produk "' . $taken['name'] . '"' : 'draft produk lain yang belum dikonfirmasi';
+                $suggest = $productSvc->suggestSku();
+
+                return [
+                    'error'         => 'SKU ' . $sku . ' sudah dipakai ' . $owner . '. SKU wajib unik. Panggil ulang tool ini tanpa sku agar dibuat otomatis, atau gunakan SKU lain (saran: ' . $suggest . ').',
+                    'suggested_sku' => $suggest,
+                ];
+            }
         }
 
         $db   = Database::connect();
@@ -1414,6 +1430,7 @@ class AiToolRegistry
             [
                 'name'              => $name,
                 'sku'               => $sku,
+                'sku_auto'          => $skuAuto,
                 'unit_id'           => $unitId,
                 'category_id'       => $categoryId,
                 'purchase_price'    => (string) $purchasePrice,
@@ -1422,10 +1439,13 @@ class AiToolRegistry
             ]
         );
 
+        $productSvc->reserveSku($sku);
+
         return [
             'status'         => 'pending_confirmation',
             'pending_action' => $pending,
-            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk membuat produk baru.',
+            'sku'            => $sku,
+            'instruction'    => 'Minta Owner menekan tombol Konfirmasi & Simpan untuk membuat produk baru. Sebutkan SKU persis seperti di draft (' . $sku . ').',
         ];
     }
 

@@ -267,6 +267,13 @@ class ProductService
         ];
     }
 
+    /** Lama SKU draft agen dicadangkan (detik); sedikit lebih lama dari masa berlaku draft. */
+    private const SKU_RESERVE_TTL = 900;
+
+    /**
+     * Saran SKU berikutnya (PRD-0001, PRD-0002, ...) yang belum dipakai produk mana pun
+     * (termasuk yang diarsipkan) dan belum dicadangkan draft agen yang menunggu konfirmasi.
+     */
     public function suggestSku(): string
     {
         $row = Database::connect()->table('products')
@@ -276,9 +283,89 @@ class ProductService
             ->get()
             ->getRowArray();
 
-        $next = max(1, (int) ($row['max_num'] ?? 0) + 1);
+        $max = (int) ($row['max_num'] ?? 0);
+        foreach ($this->reservedSkus() as $reserved) {
+            if (preg_match('/^PRD-(\d+)$/', $reserved, $m) === 1) {
+                $max = max($max, (int) $m[1]);
+            }
+        }
 
-        return 'PRD-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        $next = max(1, $max + 1);
+        do {
+            $sku = 'PRD-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+            $next++;
+        } while ($this->findBySku($sku) !== null || $this->isSkuReserved($sku));
+
+        return $sku;
+    }
+
+    /**
+     * Produk (aktif maupun arsip) di tenant ini yang memakai SKU tersebut.
+     *
+     * @return array{id: int, name: string, sku: string}|null
+     */
+    public function findBySku(string $sku, ?int $excludeId = null): ?array
+    {
+        $q = Database::connect()->table('products')
+            ->select('id, name, sku')
+            ->where('tenant_id', (int) TenantContext::id())
+            ->where('sku', strtoupper(trim($sku)));
+        if ($excludeId !== null) {
+            $q->where('id !=', $excludeId);
+        }
+        $row = $q->get()->getRowArray();
+
+        return is_array($row) ? ['id' => (int) $row['id'], 'name' => (string) $row['name'], 'sku' => (string) $row['sku']] : null;
+    }
+
+    /**
+     * Cadangkan SKU untuk draft produk agen, agar draft lain yang dibuat sebelum dikonfirmasi
+     * tidak mendapat SKU yang sama.
+     */
+    public function reserveSku(string $sku): void
+    {
+        $list = $this->reservedList();
+        $list[strtoupper(trim($sku))] = time() + self::SKU_RESERVE_TTL;
+        cache()->save($this->reserveKey(), $list, self::SKU_RESERVE_TTL);
+    }
+
+    public function releaseSku(string $sku): void
+    {
+        $list = $this->reservedList();
+        unset($list[strtoupper(trim($sku))]);
+        cache()->save($this->reserveKey(), $list, self::SKU_RESERVE_TTL);
+    }
+
+    public function isSkuReserved(string $sku): bool
+    {
+        return array_key_exists(strtoupper(trim($sku)), $this->reservedList());
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function reservedSkus(): array
+    {
+        return array_keys($this->reservedList());
+    }
+
+    /**
+     * @return array<string, int> SKU => waktu kedaluwarsa
+     */
+    private function reservedList(): array
+    {
+        $list = cache($this->reserveKey());
+        if (! is_array($list)) {
+            return [];
+        }
+        $now = time();
+
+        return array_filter($list, static fn ($exp): bool => (int) $exp > $now);
+    }
+
+    private function reserveKey(): string
+    {
+        return 'ai_sku_reserved_' . (int) TenantContext::id();
     }
 
     public function hasTransactions(int $productId): bool
@@ -306,11 +393,8 @@ class ProductService
         if ($sku === '' || mb_strlen($sku) > 64) {
             $errors['sku'] = 'SKU wajib diisi (maks. 64 karakter).';
         } else {
-            $q = (new ProductModel())->where('sku', $sku);
-            if ($excludeId !== null) {
-                $q->where('id !=', $excludeId);
-            }
-            if ($q->first() !== null) {
+            // Cek langsung ke tabel (termasuk produk arsip), sesuai indeks unik (tenant_id, sku).
+            if ($this->findBySku($sku, $excludeId) !== null) {
                 $errors['sku'] = 'SKU sudah digunakan oleh produk lain.';
             }
         }

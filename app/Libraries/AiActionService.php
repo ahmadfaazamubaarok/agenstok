@@ -117,6 +117,11 @@ class AiActionService
                 'tx_type'      => (string) ($payload['type'] ?? ''),
                 'item_count'   => is_array($payload['items'] ?? null) ? count($payload['items']) : 1,
             ];
+            // Gudang baru: kantor 3D membangun raknya langsung tanpa muat ulang halaman.
+            if (isset($result['warehouse'])) {
+                $result['meta']['warehouse'] = $result['warehouse'];
+                unset($result['warehouse']);
+            }
         }
 
         return $result;
@@ -174,7 +179,17 @@ class AiActionService
      */
     private function executeCreateProduct(int $userId, array $payload): array
     {
-        $res = (new ProductService())->create($payload, $userId);
+        $svc = new ProductService();
+        $sku = (string) ($payload['sku'] ?? '');
+        // SKU otomatis yang ternyata sudah terpakai (mis. produk dibuat manual setelah draft) diganti SKU baru.
+        if (! empty($payload['sku_auto']) && $svc->findBySku($sku) !== null) {
+            $svc->releaseSku($sku);
+            $payload['sku'] = $svc->suggestSku();
+        }
+        unset($payload['sku_auto']);
+
+        $res = $svc->create($payload, $userId);
+        $svc->releaseSku($sku);
         if (! ($res['ok'] ?? false)) {
             $errors = is_array($res['errors'] ?? null) ? $res['errors'] : [];
             $first  = $errors !== [] ? (string) reset($errors) : 'Gagal membuat produk baru.';
@@ -206,7 +221,7 @@ class AiActionService
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, message?: string, error?: string}
+     * @return array{ok: bool, message?: string, error?: string, warehouse?: array{id: int, code: string, name: string}}
      */
     private function executeCreateWarehouse(int $userId, array $payload): array
     {
@@ -215,7 +230,15 @@ class AiActionService
             return ['ok' => false, 'error' => $this->firstError($res, 'Gagal menambahkan gudang.')];
         }
 
-        return ['ok' => true, 'message' => 'Gudang "' . (string) ($payload['name'] ?? '') . '" (' . (string) ($payload['code'] ?? '') . ') berhasil ditambahkan.'];
+        return [
+            'ok'        => true,
+            'message'   => 'Gudang "' . (string) ($payload['name'] ?? '') . '" (' . (string) ($payload['code'] ?? '') . ') berhasil ditambahkan.',
+            'warehouse' => [
+                'id'   => (int) ($res['id'] ?? 0),
+                'code' => (string) ($payload['code'] ?? ''),
+                'name' => (string) ($payload['name'] ?? ''),
+            ],
+        ];
     }
 
     /**
