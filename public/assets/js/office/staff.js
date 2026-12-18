@@ -15,8 +15,6 @@ const WALK_SPEED = 1.9;
 // di z ≈ −0,32 dari pangkal model. Dudukan kursi di y 0,53 dan sandaran mulai di z −0,20, jadi model dinaikkan
 // dan dimajukan agar tidak menembus kursi.
 const SIT_OFFSET = { y: 0.71, z: 0.14 };
-// Sudut lengan ke depan (radian) saat mengetik.
-const TYPE_REACH = 1.15;
 
 // Nama gerakan yang dipakai kantor 3D → nama klip di model Kenney.
 const CLIPS = {
@@ -82,7 +80,7 @@ export async function buildStaff(ctx, homes) {
         const actions = {};
         const face = null;
         const gltf = models[role];
-        let arms = [];
+        let workRig = null;
 
         if (gltf) {
             model = SkeletonUtils.clone(gltf.scene);
@@ -99,7 +97,21 @@ export async function buildStaff(ctx, homes) {
                     o.material.metalness = 0;
                 }
             });
-            arms = [model.getObjectByName('arm-left'), model.getObjectByName('arm-right')].filter(Boolean);
+            // Tulang badan & kepala untuk pose bekerja (condong ke layar). Klip "sit" tidak menggerakkan
+            // keduanya, jadi rotasinya ditulis absolut: pose diam + putaran kecil pada sumbu model.
+            const torso = model.getObjectByName('torso');
+            const head = model.getObjectByName('head');
+            if (torso && head) {
+                model.updateMatrixWorld(true);
+                const toParent = (bone, v) => v.clone().applyQuaternion(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+                workRig = {
+                    torso, head,
+                    torsoRest: torso.quaternion.clone(), headRest: head.quaternion.clone(),
+                    torsoX: toParent(torso, new THREE.Vector3(1, 0, 0)),
+                    headX: toParent(head, new THREE.Vector3(1, 0, 0)),
+                    headY: toParent(head, new THREE.Vector3(0, 1, 0))
+                };
+            }
             mixer = new THREE.AnimationMixer(model);
             const byName = {};
             gltf.animations.forEach((clip) => { byName[clip.name] = clip; });
@@ -139,7 +151,7 @@ export async function buildStaff(ctx, homes) {
         const { labelEl, bubbleEl } = makeLabel(info.name, info.bubble);
 
         const s = {
-            role, info, root, model, mixer, actions, face, ring, labelEl, bubbleEl, arms, sitSpot: null, typing: 0,
+            role, info, root, model, mixer, actions, face, ring, labelEl, bubbleEl, workRig, sitSpot: null, work: 0, atDesk: false,
             home, path: [], faceRot: home.rot, talking: false,
             base: null, emoteAction: null, emoteTimer: 0,
             seated: false, sitBlend: 0, expression: { Surprised: 0, Sad: 0 }, exprTarget: { Surprised: 0, Sad: 0 },
@@ -237,6 +249,8 @@ export async function buildStaff(ctx, homes) {
     }
 
     const labelPos = new THREE.Vector3();
+    const qLean = new THREE.Quaternion();
+    const qTurn = new THREE.Quaternion();
     function tick(t, dt, project) {
         Object.values(staff).forEach((s) => {
             const p = s.root.position;
@@ -287,15 +301,23 @@ export async function buildStaff(ctx, homes) {
             }
             if (s.mixer) s.mixer.update(dt);
 
-            // Mengetik: saat duduk di meja sendiri, kedua lengan diarahkan ke keyboard dan bergantian naik-turun.
-            s.typing += ((atDesk && s.sitBlend > 0.9 ? 1 : 0) - s.typing) * Math.min(1, dt * 4);
-            if (s.typing > 0.01 && s.arms.length === 2 && !reduceMotion) {
-                s.arms.forEach((arm, i) => {
-                    const tap = Math.sin(t * 16 + i * Math.PI + s.root.id) * 0.13;
-                    arm.rotateX(-(TYPE_REACH + tap) * s.typing);
-                    arm.rotateZ((i === 0 ? 1 : -1) * 0.25 * s.typing);
-                });
+            // Bekerja di meja: badan condong ke layar, kepala sedikit menunduk membaca, sesekali menoleh.
+            s.atDesk = atDesk && s.sitBlend > 0.9;
+            s.work += ((s.atDesk ? 1 : 0) - s.work) * Math.min(1, dt * 3);
+            if (s.workRig && s.seated && s.work > 0.001) {
+                const r = s.workRig;
+                const w = reduceMotion ? s.work * 0.6 : s.work;
+                const ph = s.root.id;
+                const cyc = (t + ph * 3.7) % 11;
+                const glance = reduceMotion || cyc > 2.4 ? 0 : Math.sin((cyc / 2.4) * Math.PI);
+                const nod = reduceMotion ? 0 : Math.sin(t * 0.9 + ph) * 0.03;
+                qLean.setFromAxisAngle(r.torsoX, 0.13 * w);
+                r.torso.quaternion.copy(r.torsoRest).premultiply(qLean);
+                qLean.setFromAxisAngle(r.headX, (0.1 + nod) * w * (1 - glance * 0.7));
+                qTurn.setFromAxisAngle(r.headY, glance * 0.5 * (ph % 2 ? 1 : -1) * w);
+                r.head.quaternion.copy(r.headRest).premultiply(qTurn).premultiply(qLean);
             }
+
 
             s.ring.material.opacity = s.talking ? 0.5 + Math.sin(t * 6) * 0.3 : 0.4;
             labelPos.set(p.x, (s.seated ? 1.5 : 1.75), p.z);

@@ -34,7 +34,11 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
 
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    // Diisi setelah staf dibuat: staf yang sedang santai kembali ke mejanya saat ada tugas.
+    const officeHooks = { onBusy() {} };
+
     function setOfficeStatus(mode, title, sub) {
+        if (mode) officeHooks.onBusy();
         office.classList.remove('is-meeting', 'is-busy');
         if (mode) office.classList.add(mode);
         if (statusTitle && title) statusTitle.textContent = title;
@@ -56,6 +60,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     const readInt = (el, name) => parseInt(el.getAttribute(name) || '0', 10) || 0;
     const data = {
         warehouses: warehouses.slice(0, 4),
+        warehouseTotal: warehouses.length,
         pending: {
             restock: readInt(office, 'data-pending-restock'),
             anomaly: readInt(office, 'data-pending-anomaly'),
@@ -197,7 +202,11 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     const homes = Object.assign({}, room.homes, { logistics: { x: 4.1, z: 5.92, rot: Math.PI } });
     const team = await buildStaff(ctx, homes);
     const staff = team.staff;
-    const moveStaff = team.moveStaff;
+    // Setiap perintah tugas menghentikan kegiatan santai lebih dulu.
+    const moveStaff = (role, ...rest) => {
+        interruptErrand(role);
+        return team.moveStaff(role, ...rest);
+    };
     if (loadingEl) loadingEl.hidden = true;
 
     // Intro: kamera terbang masuk dari luar gedung
@@ -244,6 +253,60 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         Object.keys(staff).forEach((role) => { team.sendHome(role); team.setMood(role, null); });
         setOfficeStatus('', 'Kantor Agen 3D Siaga', 'Seret untuk putar kamera, scroll untuk zoom · klik staf untuk melihat tugasnya');
         if (autoFocused) resetCamera();
+    }
+
+    // ------------------------------------------------------------------
+    // Kegiatan santai: saat kantor sepi, sesekali satu staf ambil kopi, cetakan, atau arsip,
+    // lalu kembali ke mejanya. Begitu ada tugas, staf itu langsung kembali ke komputer.
+    // ------------------------------------------------------------------
+    const ALL_ROLES = ['manager', 'restock', 'audit', 'logistics'];
+    const ERRANDS = [
+        { x: -0.8, z: 5.6, face: [-0.8, 6.35], say: 'Ambil kopi ☕', roles: ALL_ROLES },
+        { x: -3.5, z: 2.7, face: [-3.5, 3.3], say: 'Ambil cetakan', roles: ['manager', 'restock', 'audit'] },
+        { x: -10.0, z: -4.6, face: [-10.75, -4.6], say: 'Cari arsip', roles: ['manager', 'audit', 'restock'] }
+    ];
+    let errand = null;
+    let nextErrandAt = performance.now() + 15000 + Math.random() * 10000;
+
+    function interruptErrand(exceptRole) {
+        if (!errand) return;
+        const role = errand.role;
+        errand = null;
+        nextErrandAt = performance.now() + 30000 + Math.random() * 20000;
+        if (role !== exceptRole) team.sendHome(role);
+    }
+    officeHooks.onBusy = () => interruptErrand(null);
+
+    function officeIsQuiet() {
+        if (meetingBusy || tour.active || office.classList.contains('is-busy') || office.classList.contains('is-meeting')) return false;
+        return Object.values(staff).every((s) => !s.path.length && s.seated && s.goingHome !== false);
+    }
+
+    function tickErrands(now) {
+        if (reduceMotion) return;
+        if (errand) {
+            const s = staff[errand.role];
+            if (errand.phase === 'go' && !s.path.length) {
+                errand.phase = 'stay';
+                errand.until = now + 5000 + Math.random() * 3000;
+            } else if (errand.phase === 'stay' && now > errand.until) {
+                errand.phase = 'back';
+                team.sendHome(errand.role);
+            } else if (errand.phase === 'back' && s.atDesk) {
+                errand = null;
+                nextErrandAt = now + 25000 + Math.random() * 20000;
+            }
+            return;
+        }
+        if (now < nextErrandAt) return;
+        if (!officeIsQuiet()) {
+            nextErrandAt = now + 5000;
+            return;
+        }
+        const spot = ERRANDS[Math.floor(Math.random() * ERRANDS.length)];
+        const role = spot.roles[Math.floor(Math.random() * spot.roles.length)];
+        errand = { role, phase: 'go' };
+        team.moveStaff(role, spot.x, spot.z, spot.say, false, spot.face);
     }
 
     function scheduleReset(ms) {
@@ -807,6 +870,27 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
                 team.emote('logistics', 'Wave');
                 focusOn(homes.logistics.x, homes.logistics.z - 0.5);
                 scheduleReset(5000);
+            } else if (d.action_type === 'create_warehouse' && meta.warehouse) {
+                const gw = meta.warehouse;
+                if (data.warehouses.length < 4) data.warehouses.push({ id: gw.id, code: gw.code, name: gw.name, total: 0, out: 0, low: 0 });
+                room.drawTv();
+                const nr = wh.addWarehouse(gw);
+                if (nr) {
+                    setOfficeStatus('is-busy', 'Membangun Gudang Baru', (gw.code ? gw.code + ' · ' : '') + (gw.name || 'Gudang baru') + ' — rak dipasang di lahan kosong');
+                    moveStaff('logistics', nr.staffX + 1.3, nr.staffZ + 0.2, 'Pasang rak baru!', true, [nr.rx, nr.rz]);
+                    focusOn(nr.rx, nr.rz, true);
+                    setTimeout(() => {
+                        flashRack(nr, 3000);
+                        team.emote('logistics', 'Yes');
+                        team.moveStaff('logistics', nr.staffX + 1.3, nr.staffZ + 0.2, 'Gudang siap ✓', true, [nr.rx, nr.rz]);
+                    }, reduceMotion ? 300 : 3600);
+                    scheduleReset(reduceMotion ? 4000 : 8500);
+                } else {
+                    setOfficeStatus('is-busy', 'Gudang Baru Tercatat', 'Lahan rak sudah penuh, gudang ini masuk papan "+gudang lain" di dinding');
+                    moveStaff('logistics', 2.8, 0.9, 'Catat gudang baru', true, [2.2, -0.4]);
+                    focusOn(2.8, 0.2, true);
+                    scheduleReset(6000);
+                }
             } else {
                 setOfficeStatus('is-busy', 'Perubahan Disimpan', d.message || 'Tim agen telah memperbarui data.');
                 moveStaff('manager', mh.x, mh.z, 'Tersimpan!', true);
@@ -870,6 +954,9 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         }
 
         team.tick(t, dt, project);
+        tickErrands(now);
+        Object.entries(room.deskScreens).forEach(([role, sc]) => sc.update(t, !!(staff[role] && staff[role].atDesk)));
+        if (wh.logisticsScreen) wh.logisticsScreen.update(t, !!(staff.logistics && staff.logistics.atDesk));
         wh.tick(t, now, dt);
         room.tick(t, now);
         updateConfetti(dt);
@@ -889,5 +976,5 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     requestAnimationFrame(animate);
 
     // Untuk pengecekan & demo dari konsol
-    window.stoqOffice = { merge, staff, racks, team, wh, quality, camera, controls, tweenCamera, renderer, scene, applyQuality, emit: (detail) => window.dispatchEvent(new CustomEvent('agenstok:ai-event', { detail })) };
+    window.stoqOffice = { merge, staff, racks, team, wh, quality, camera, controls, tweenCamera, renderer, scene, applyQuality, room, triggerErrand: () => { nextErrandAt = 0; }, emit: (detail) => window.dispatchEvent(new CustomEvent('agenstok:ai-event', { detail })) };
 })();

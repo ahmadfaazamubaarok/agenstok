@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createScreen } from './screens.js';
 
 /**
  * Gedung kantor + halaman luar: lantai, dinding, jendela, perabot kantor, papan rapat, TV angka,
@@ -13,6 +14,7 @@ export function buildRoom(ctx) {
     const { mat, box, cyl, rbox, canvasTexture, contactShadow, rand, addMesh } = kit;
     const lampMats = [];
     const screens = [];
+    const deskScreens = {};
 
     // ------------------------------------------------------------------
     // Langit, halaman, pepohonan
@@ -336,7 +338,15 @@ export function buildRoom(ctx) {
         rbox(0.42, 0.55, o.d - 0.12, 0.03, mat(0xe7e2f3, { roughness: 0.5 }), o.w / 2 - 0.3, 0.42, 0, g);
         [0.55, 0.35].forEach((dy) => box(0.18, 0.02, 0.02, mat(0x9ca3af, { metalness: 0.7 }), o.w / 2 - 0.3, dy, o.d / 2 - 0.05, g, false));
 
-        const screenMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, emissive: o.screen, emissiveIntensity: 0.65, roughness: 0.2 });
+        let screenMat;
+        if (o.role) {
+            // Layar hidup: isinya mengikuti pekerjaan staf pemilik meja.
+            const live = createScreen(o.kind, Object.keys(deskScreens).length + 1);
+            deskScreens[o.role] = live;
+            screenMat = live.material;
+        } else {
+            screenMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, emissive: o.screen, emissiveIntensity: 0.65, roughness: 0.2 });
+        }
         screens.push(screenMat);
         if (o.laptop) {
             rbox(0.56, 0.025, 0.38, 0.02, mat(0xcbd5e1, { metalness: 0.7, roughness: 0.3 }), 0, 0.805, 0.24, g);
@@ -411,7 +421,7 @@ export function buildRoom(ctx) {
     // Area manajer
     const rugMgr = rbox(4.2, 0.02, 3.0, 0.3, mat(0xe3dcfb, { roughness: 1 }), -8.0, 0.012, -4.9, scene, false);
     rugMgr.receiveShadow = true;
-    desk(-8.0, -5.3, { w: 2.2, d: 1.0, screen: 0x6a5fc1, laptop: true });
+    desk(-8.0, -5.3, { w: 2.2, d: 1.0, screen: 0x6a5fc1, laptop: true, role: 'manager', kind: 'chat' });
     chair(-8.0, -4.62, Math.PI, 0x422082);
     bookshelf(ROOM.minX + 0.25, -4.6, Math.PI / 2);
     plant(-10.3, -6.4, 1.15);
@@ -468,9 +478,9 @@ export function buildRoom(ctx) {
 
     // Meja staf kantor
     rbox(3.8, 0.02, 2.3, 0.25, mat(0xd8ecfb, { roughness: 1 }), -7.1, 0.012, 4.1, scene, false).receiveShadow = true;
-    desk(-8.6, 3.4, { screen: 0x65a30d });
+    desk(-8.6, 3.4, { screen: 0x65a30d, role: 'restock', kind: 'chart' });
     chair(-8.6, 4.17, Math.PI, 0x3f6212);
-    desk(-5.6, 3.4, { screen: 0xdb2777 });
+    desk(-5.6, 3.4, { screen: 0xdb2777, role: 'audit', kind: 'table' });
     chair(-5.6, 4.17, Math.PI, 0x9d174d);
 
     // Printer & lemari arsip
@@ -777,6 +787,7 @@ export function buildRoom(ctx) {
     return {
         meetingSeats,
         meetingChairs,
+        deskScreens,
         drawBoard,
         drawTv,
         setTimeOfDay,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROOM } from './room.js';
+import { createScreen } from './screens.js';
 import { angleDiff, angleLerp, easeOutBounce } from './util.js';
 
 /**
@@ -102,7 +103,7 @@ export function buildWarehouse(ctx) {
     box(3.0, 0.22, 0.22, yellow, 6.6, 2.3, ROOM.minZ + 0.06, scene, false);
 
     // Rambu keselamatan
-    function sign(x, z, rotY, text, bg, fg) {
+    function sign(x, z, rotY, text, bg, fg, parent) {
         const t = canvasTexture(256, 160, (g, w, h) => {
             g.fillStyle = bg;
             g.beginPath();
@@ -116,7 +117,8 @@ export function buildWarehouse(ctx) {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshStandardMaterial({ map: t.tex, roughness: 0.5, transparent: true }));
         m.position.set(x, 1.9, z);
         m.rotation.y = rotY;
-        scene.add(m);
+        (parent || scene).add(m);
+        return m;
     }
     sign(3.9, ROOM.minZ + 0.06, 0, 'AREA\nFORKLIFT', '#facc15', '#1f1633');
     sign(9.6, ROOM.minZ + 0.06, 0, 'WAJIB\nHELM', '#0284c7', '#ffffff');
@@ -147,7 +149,8 @@ export function buildWarehouse(ctx) {
     const ldesk = new THREE.Group();
     rbox(1.6, 0.06, 0.9, 0.05, mat(0xf3ede4, { roughness: 0.45 }), 0, 0.76, 0, ldesk);
     [-0.72, 0.72].forEach((sx) => box(0.05, 0.74, 0.8, mat(0x1f1633, { metalness: 0.4 }), sx, 0.37, 0, ldesk));
-    const lscreen = new THREE.MeshStandardMaterial({ color: 0x0b1020, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.2 });
+    const logisticsScreen = createScreen('list', 4);
+    const lscreen = logisticsScreen.material;
     rbox(0.8, 0.48, 0.04, 0.02, mat(0x111827), 0, 1.14, -0.23, ldesk);
     box(0.74, 0.42, 0.005, lscreen, 0, 1.14, -0.207, ldesk, false);
     box(0.05, 0.25, 0.05, mat(0x111827), 0, 0.9, -0.25, ldesk);
@@ -175,25 +178,40 @@ export function buildWarehouse(ctx) {
     const tmp = new THREE.Object3D();
     const racks = [];
 
-    data.warehouses.slice(0, 4).forEach((wh, idx) => {
+    /**
+     * Bangun satu rak gudang di slot idx. opts.fresh = gudang baru (rak kosong);
+     * opts.animate = tampilkan adegan pembangunan (tiang tumbuh, papan rak turun satu per satu).
+     */
+    function buildRack(wh, idx, opts) {
+        const o = opts || {};
         const [rx, rz] = RACK_POS[idx];
         const g = new THREE.Group();
+        const frame = new THREE.Group();
+        const extras = new THREE.Group();
+        const levels = [];
+        g.add(frame, extras);
         const post = mat(0x1d4ed8, { roughness: 0.45, metalness: 0.45 });
         const beam = mat(0xf97316, { roughness: 0.45, metalness: 0.35 });
         [[-1.4, -0.42], [1.4, -0.42], [-1.4, 0.42], [1.4, 0.42]].forEach(([px, pz]) => {
-            box(0.09, 2.6, 0.09, post, px, 1.3, pz, g);
-            box(0.18, 0.03, 0.18, post, px, 0.015, pz, g);
+            box(0.09, 2.6, 0.09, post, px, 1.3, pz, frame);
+            box(0.18, 0.03, 0.18, post, px, 0.015, pz, frame);
         });
         [0.1, 0.93, 1.76].forEach((sy) => {
-            box(2.9, 0.08, 0.06, beam, 0, sy, 0.42, g);
-            box(2.9, 0.08, 0.06, beam, 0, sy, -0.42, g);
-            box(2.8, 0.025, 0.84, mat(0xd1d5db, { metalness: 0.55, roughness: 0.35 }), 0, sy + 0.04, 0, g);
+            const lv = new THREE.Group();
+            box(2.9, 0.08, 0.06, beam, 0, sy, 0.42, lv);
+            box(2.9, 0.08, 0.06, beam, 0, sy, -0.42, lv);
+            box(2.8, 0.025, 0.84, mat(0xd1d5db, { metalness: 0.55, roughness: 0.35 }), 0, sy + 0.04, 0, lv);
+            g.add(lv);
+            levels.push(lv);
         });
-        box(2.9, 0.08, 0.06, beam, 0, 2.58, 0.42, g);
-        box(2.9, 0.08, 0.06, beam, 0, 2.58, -0.42, g);
+        const top = new THREE.Group();
+        box(2.9, 0.08, 0.06, beam, 0, 2.58, 0.42, top);
+        box(2.9, 0.08, 0.06, beam, 0, 2.58, -0.42, top);
+        g.add(top);
+        levels.push(top);
         [-1.4, 1.4].forEach((px) => {
             for (let k = 0; k < 2; k++) {
-                const brace = box(0.025, 1.15, 0.025, post, px, 0.7 + k * 1.1, 0, g, false);
+                const brace = box(0.025, 1.15, 0.025, post, px, 0.7 + k * 1.1, 0, frame, false);
                 brace.rotation.x = k % 2 ? -0.62 : 0.62;
             }
         });
@@ -217,7 +235,7 @@ export function buildWarehouse(ctx) {
         });
         const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshStandardMaterial({ map: plate.tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: plate.tex, emissiveIntensity: 0.25 }));
         plateMesh.position.set(-0.4, 2.42, 0.47);
-        g.add(plateMesh);
+        extras.add(plateMesh);
 
         const total = Math.max(0, parseInt(wh.total || 0, 10));
         const outN = Math.max(0, parseInt(wh.out || 0, 10));
@@ -233,8 +251,8 @@ export function buildWarehouse(ctx) {
 
         const beaconColor = outN > 0 ? 0xef4444 : (lowN > 0 ? 0xf59e0b : 0x22c55e);
         const beaconMat = new THREE.MeshStandardMaterial({ color: beaconColor, emissive: beaconColor, emissiveIntensity: 0.9, transparent: true, opacity: 0.95 });
-        cyl(0.09, 0.11, 0.08, 16, mat(0x1f1633), 1.25, 2.66, 0, g);
-        addMesh(new THREE.SphereGeometry(0.11, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), beaconMat, 1.25, 2.7, 0, g, false);
+        cyl(0.09, 0.11, 0.08, 16, mat(0x1f1633), 1.25, 2.66, 0, extras);
+        addMesh(new THREE.SphereGeometry(0.11, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), beaconMat, 1.25, 2.7, 0, extras, false);
         let beaconLight = null;
         if (outN > 0 && ctx.quality.tier !== 'low') {
             beaconLight = new THREE.PointLight(0xef4444, 0, 3.2, 2);
@@ -252,7 +270,7 @@ export function buildWarehouse(ctx) {
 
         g.position.set(rx, 0, rz);
         scene.add(g);
-        contactShadow(rx, rz, 3.4, 1.4, 0.5);
+        const shadow = contactShadow(rx, rz, 3.4, 1.4, 0.5);
         nav.blockRect(rx, rz, 2.9, 0.9, 0.2);
 
         let tagEl = null;
@@ -283,11 +301,180 @@ export function buildWarehouse(ctx) {
             alert: outN > 0,
             tagEl,
             flashUntil: 0,
-            anchor: new THREE.Vector3(rx, 3.05, rz)
+            anchor: new THREE.Vector3(rx, 3.05, rz),
+            slot: idx, shadow,
+            build: null
         };
-        setRackCount(rack, Math.round(health * SLOTS.length));
+        setRackCount(rack, o.fresh ? 0 : Math.round(health * SLOTS.length));
+        if (o.animate) {
+            rack.build = { start: performance.now(), frame, levels, extras, landed: levels.map(() => false) };
+            frame.scale.y = 0.001;
+            levels.forEach((lv) => { lv.visible = false; });
+            extras.scale.setScalar(0.001);
+            if (tagEl) tagEl.hidden = true;
+        }
         racks.push(rack);
+        return rack;
+    }
+
+    const totalWarehouses = Math.max(data.warehouseTotal || 0, data.warehouses.length);
+    data.warehouses.slice(0, RACK_POS.length).forEach((wh, idx) => buildRack(wh, idx));
+
+    // ------------------------------------------------------------------
+    // Lahan rak kosong: slot yang belum terpakai diberi garis kuning-hitam dan papan kecil,
+    // supaya rak gudang baru punya tempat yang memang sudah disiapkan.
+    // ------------------------------------------------------------------
+    const stripe = canvasTexture(64, 16, (gg, w, h) => {
+        gg.fillStyle = '#facc15';
+        gg.fillRect(0, 0, w, h);
+        gg.fillStyle = '#1f1633';
+        for (let x = -h; x < w + h; x += 16) {
+            gg.beginPath();
+            gg.moveTo(x, h);
+            gg.lineTo(x + 8, h);
+            gg.lineTo(x + 8 + h, 0);
+            gg.lineTo(x + h, 0);
+            gg.fill();
+        }
     });
+    stripe.tex.wrapS = THREE.RepeatWrapping;
+    const lots = [];
+    function buildLot(idx) {
+        const [rx, rz] = RACK_POS[idx];
+        const g = new THREE.Group();
+        g.userData.dynamic = true; // jangan digabung mergeStatic: akan dihapus saat rak dibangun
+        const edge = (w, d, x, z) => {
+            const tex = stripe.tex.clone();
+            tex.repeat.set(Math.max(w, d) / 0.5, 1);
+            tex.needsUpdate = true;
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
+            m.rotation.x = -Math.PI / 2;
+            if (d > w) m.rotation.z = Math.PI / 2;
+            m.geometry = d > w ? new THREE.PlaneGeometry(d, w) : m.geometry;
+            m.position.set(x, 0.013, z);
+            g.add(m);
+        };
+        edge(3.1, 0.1, 0, -0.55);
+        edge(3.1, 0.1, 0, 0.55);
+        edge(0.1, 1.2, -1.55, 0);
+        edge(0.1, 1.2, 1.55, 0);
+        // Papan berdiri kecil di tengah lahan
+        cyl(0.025, 0.025, 1.3, 8, mat(0x6b7280, { metalness: 0.6 }), 0, 0.65, 0, g);
+        cyl(0.18, 0.2, 0.04, 16, mat(0x374151), 0, 0.02, 0, g);
+        const board = sign(0, 0, 0, 'LAHAN RAK\nTERSEDIA', '#facc15', '#1f1633', g);
+        board.position.set(0, 1.35, 0.03);
+        board.scale.setScalar(0.85);
+        g.position.set(rx, 0, rz);
+        scene.add(g);
+        lots[idx] = g;
+    }
+    for (let i = racks.length; i < RACK_POS.length; i++) buildLot(i);
+
+    function removeLot(idx) {
+        const g = lots[idx];
+        if (!g) return;
+        scene.remove(g);
+        g.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) {
+                if (o.material.map) o.material.map.dispose();
+                o.material.dispose();
+            }
+        });
+        lots[idx] = null;
+    }
+
+    // ------------------------------------------------------------------
+    // Papan "+N gudang lain" di dinding: gudang ke-5 dst. tidak punya rak di kantor 3D.
+    // ------------------------------------------------------------------
+    let overflowSign = null;
+    function updateOverflow(total) {
+        const extra = total - RACK_POS.length;
+        if (overflowSign) {
+            scene.remove(overflowSign);
+            overflowSign.material.map.dispose();
+            overflowSign.material.dispose();
+            overflowSign.geometry.dispose();
+            overflowSign = null;
+        }
+        if (extra <= 0) return;
+        overflowSign = sign(ROOM.splitX + 0.07, -0.4, Math.PI / 2, '+' + extra + ' GUDANG\nLAIN', '#1f1633', '#c2ef4e');
+        overflowSign.scale.setScalar(1.2);
+        overflowSign.position.y = 1.15; // tertempel di sekat kaca (tinggi ±1,65 m)
+    }
+    let warehouseCount = totalWarehouses;
+    updateOverflow(warehouseCount);
+
+    // Debu kecil saat bagian rak mendarat
+    const puffs = [];
+    const puffMat = new THREE.MeshBasicMaterial({ color: 0xd6d3d1, transparent: true, opacity: 0.6, depthWrite: false });
+    const puffGeo = new THREE.SphereGeometry(0.12, 8, 6);
+    function puff(x, y, z, n) {
+        for (let i = 0; i < (n || 5); i++) {
+            const m = new THREE.Mesh(puffGeo, puffMat.clone());
+            const a = (i / (n || 5)) * Math.PI * 2 + rand();
+            m.position.set(x + Math.cos(a) * 0.3, y + 0.05, z + Math.sin(a) * 0.2);
+            m.userData.v = [Math.cos(a) * 0.6, 0.35 + rand() * 0.3, Math.sin(a) * 0.4];
+            m.userData.start = performance.now();
+            scene.add(m);
+            puffs.push(m);
+        }
+    }
+
+    /**
+     * Gudang baru dibuat (dari chat agen): bangun raknya di lahan kosong berikutnya dengan animasi.
+     * Mengembalikan rak baru, atau null bila slot penuh (hanya papan "+N gudang lain" yang bertambah).
+     */
+    function addWarehouse(wh) {
+        if (racks.some((r) => String(r.id) === String(wh.id))) return null;
+        // Rak contoh (gudang belum ada sama sekali) diganti oleh gudang asli pertama.
+        const placeholder = racks.find((r) => String(r.id) === '0');
+        if (placeholder) {
+            scene.remove(placeholder.group);
+            if (placeholder.shadow) scene.remove(placeholder.shadow);
+            if (placeholder.tagEl) placeholder.tagEl.remove();
+            racks.splice(racks.indexOf(placeholder), 1);
+            warehouseCount = 0;
+            buildLot(placeholder.slot);
+        }
+        warehouseCount += 1;
+        const used = racks.map((r) => r.slot);
+        const idx = RACK_POS.findIndex((_, i) => !used.includes(i));
+        if (idx < 0) {
+            updateOverflow(warehouseCount);
+            return null;
+        }
+        removeLot(idx);
+        const rack = buildRack(wh, idx, { fresh: true, animate: !reduceMotion });
+        const [rx, rz] = RACK_POS[idx];
+        if (!reduceMotion) puff(rx, 0, rz, 8);
+        return rack;
+    }
+
+    function updateBuild(r, now) {
+        const b = r.build;
+        const e = (now - b.start) / 1000;
+        b.frame.scale.y = Math.max(0.001, easeOutBounce(Math.min(1, e / 1.0)));
+        b.levels.forEach((lv, k) => {
+            const at = 1.0 + k * 0.45;
+            const p = Math.min(1, Math.max(0, (e - at) / 0.5));
+            lv.visible = e >= at;
+            lv.position.y = (1 - easeOutBounce(p)) * 1.4;
+            if (p >= 1 && !b.landed[k]) {
+                b.landed[k] = true;
+                puff(r.rx + (k % 2 ? 1.1 : -1.1), k < 3 ? [0.1, 0.93, 1.76][k] : 2.58, r.rz, 3);
+            }
+        });
+        const pe = Math.min(1, Math.max(0, (e - 3.0) / 0.45));
+        b.extras.scale.setScalar(Math.max(0.001, pe < 1 ? pe * (1 + Math.sin(pe * Math.PI) * 0.25) : 1));
+        if (e >= 3.0 && r.tagEl) r.tagEl.hidden = false;
+        if (e >= 3.6) {
+            b.frame.scale.y = 1;
+            b.levels.forEach((lv) => { lv.visible = true; lv.position.y = 0; });
+            b.extras.scale.setScalar(1);
+            r.build = null;
+        }
+    }
 
     function slotMatrix(rack, i) {
         const [sx, sy] = SLOTS[i];
@@ -565,7 +752,23 @@ export function buildWarehouse(ctx) {
     function tick(t, now, dt) {
         updateForklift(t, dt);
         updateTruck(t, dt);
+        for (let i = puffs.length - 1; i >= 0; i--) {
+            const m = puffs[i];
+            const age = (now - m.userData.start) / 1000;
+            const [vx, vy, vz] = m.userData.v;
+            m.position.x += vx * dt;
+            m.position.y += vy * dt;
+            m.position.z += vz * dt;
+            m.scale.setScalar(1 + age * 2.2);
+            m.material.opacity = Math.max(0, 0.6 * (1 - age / 1.1));
+            if (age > 1.1) {
+                scene.remove(m);
+                m.material.dispose();
+                puffs.splice(i, 1);
+            }
+        }
         racks.forEach((r) => {
+            if (r.build) updateBuild(r, now);
             const active = now < r.flashUntil;
             r.highlight.material.opacity = active ? 0.3 + Math.sin(t * 8) * 0.14 : 0;
             const pulse = r.alert ? 0.5 + Math.abs(Math.sin(t * 3)) * 1.1 : 0.85;
@@ -587,5 +790,5 @@ export function buildWarehouse(ctx) {
         }
     }
 
-    return { racks, deliver, callTruck, tick, forklift };
+    return { racks, deliver, callTruck, tick, forklift, logisticsScreen, addWarehouse };
 }
