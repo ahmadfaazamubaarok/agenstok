@@ -101,7 +101,9 @@ export async function buildStaff(ctx, homes) {
             mixer = new THREE.AnimationMixer(model);
             gltf.animations.forEach((clip) => {
                 const a = mixer.clipAction(clip);
-                if (['Wave', 'ThumbsUp', 'Yes', 'No', 'Jump', 'Punch', 'Standing'].includes(clip.name)) {
+                // "Sitting" & "Standing" adalah transisi singkat (0,42 dtk), bukan pose diam: putar sekali lalu tahan
+                // di frame terakhir. Bila diulang, robot terlihat berkedut karena terus "jatuh terduduk".
+                if (['Wave', 'ThumbsUp', 'Yes', 'No', 'Jump', 'Punch', 'Standing', 'Sitting'].includes(clip.name)) {
                     a.clampWhenFinished = true;
                     a.loop = THREE.LoopOnce;
                 }
@@ -146,6 +148,8 @@ export async function buildStaff(ctx, homes) {
             });
         }
         setBase(s, 'Sitting', 0);
+        // Saat halaman dibuka, robot langsung dalam pose duduk akhir (tanpa animasi duduk).
+        if (s.actions.Sitting) s.actions.Sitting.time = s.actions.Sitting.getClip().duration;
         s.seated = true;
         staff[role] = s;
         return s;
@@ -167,7 +171,12 @@ export async function buildStaff(ctx, homes) {
         if (!s.emoteAction) return;
         s.emoteAction.fadeOut(0.3);
         s.emoteAction = null;
-        if (s.base && s.actions[s.base]) s.actions[s.base].reset().fadeIn(0.3).play();
+        if (s.base && s.actions[s.base]) {
+            const base = s.actions[s.base].reset();
+            // Setelah emote sambil duduk, kembali ke pose duduk akhir (jangan ulang gerakan duduk).
+            if (s.base === 'Sitting') base.time = base.getClip().duration;
+            base.fadeIn(0.3).play();
+        }
     }
 
     /** Gerakan singkat: Wave, ThumbsUp, Yes, No, Jump, Dance. */
