@@ -29,14 +29,18 @@ $limit     = (int) $val('auto_restock_limit');
     <?= view('agent/_chat_panel') ?>
 </div>
 
-<script type="importmap">
-{
-    "imports": {
-        "three": "/assets/vendor/three/three.module.min.js",
-        "three/addons/": "/assets/vendor/three/addons/"
-    }
+<?php
+// Setiap modul kantor 3D diberi versi (waktu ubah file) agar browser tidak memakai salinan lama dari cache.
+$officeImports = [
+    'three'        => '/assets/vendor/three/three.module.min.js',
+    'three/addons/' => '/assets/vendor/three/addons/',
+];
+foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
+    $url                 = '/assets/js/office/' . basename($file);
+    $officeImports[$url] = $url . '?v=' . filemtime($file);
 }
-</script>
+?>
+<script type="importmap"><?= json_encode(['imports' => $officeImports], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?></script>
 <script type="module" src="/assets/js/agent-office-3d.js?v=<?= @filemtime(FCPATH . 'assets/js/agent-office-3d.js') ?: '1' ?>"></script>
 
 <?= view('agent/_tabs', ['active' => $activeTab]) ?>

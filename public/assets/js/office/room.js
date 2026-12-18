@@ -303,7 +303,7 @@ export function buildRoom(ctx) {
         const g = new THREE.Group();
         const fabric = mat(color || 0x2d2545, { roughness: 0.92 });
         rbox(0.52, 0.1, 0.5, 0.06, fabric, 0, 0.48, 0, g);
-        rbox(0.5, 0.56, 0.08, 0.05, fabric, 0, 0.82, -0.24, g);
+        rbox(0.5, 0.44, 0.08, 0.05, fabric, 0, 0.76, -0.24, g); // sandaran rendah: kepala staf tidak menabrak
         cyl(0.03, 0.03, 0.4, 10, mat(0x9ca3af, { metalness: 0.8, roughness: 0.25 }), 0, 0.26, 0, g);
         for (let i = 0; i < 5; i++) {
             const a = (i / 5) * Math.PI * 2;
@@ -339,11 +339,11 @@ export function buildRoom(ctx) {
         const screenMat = new THREE.MeshStandardMaterial({ color: 0x0b1020, emissive: o.screen, emissiveIntensity: 0.65, roughness: 0.2 });
         screens.push(screenMat);
         if (o.laptop) {
-            rbox(0.56, 0.025, 0.38, 0.02, mat(0xcbd5e1, { metalness: 0.7, roughness: 0.3 }), 0, 0.805, 0.05, g);
+            rbox(0.56, 0.025, 0.38, 0.02, mat(0xcbd5e1, { metalness: 0.7, roughness: 0.3 }), 0, 0.805, 0.24, g);
             const lid = new THREE.Group();
             rbox(0.56, 0.37, 0.02, 0.02, mat(0xcbd5e1, { metalness: 0.7, roughness: 0.3 }), 0, 0.18, 0, lid);
             box(0.51, 0.31, 0.005, screenMat, 0, 0.18, 0.012, lid, false);
-            lid.position.set(0, 0.82, -0.14);
+            lid.position.set(0, 0.82, 0.05);
             lid.rotation.x = -0.22;
             g.add(lid);
         } else {
@@ -351,8 +351,8 @@ export function buildRoom(ctx) {
             box(0.74, 0.42, 0.005, screenMat, 0, 1.14, -o.d / 2 + 0.243, g, false);
             box(0.05, 0.25, 0.05, mat(0x111827), 0, 0.9, -o.d / 2 + 0.2, g);
             rbox(0.28, 0.02, 0.18, 0.04, mat(0x111827), 0, 0.8, -o.d / 2 + 0.2, g);
-            rbox(0.48, 0.02, 0.16, 0.02, mat(0xe5e7eb, { roughness: 0.4 }), -0.05, 0.8, 0.1, g);
-            rbox(0.07, 0.025, 0.11, 0.03, mat(0xe5e7eb), 0.3, 0.8, 0.12, g);
+            rbox(0.48, 0.02, 0.16, 0.02, mat(0xe5e7eb, { roughness: 0.4 }), -0.05, 0.8, 0.28, g);
+            rbox(0.07, 0.025, 0.11, 0.03, mat(0xe5e7eb), 0.3, 0.8, 0.28, g);
         }
         cyl(0.045, 0.04, 0.1, 16, mat(o.screen, { roughness: 0.3 }), -o.w / 2 + 0.25, 0.84, 0.18, g);
         box(0.3, 0.008, 0.22, mat(0xffffff), -o.w / 2 + 0.55, 0.795, 0.12, g, false).rotation.y = 0.2;
@@ -412,7 +412,7 @@ export function buildRoom(ctx) {
     const rugMgr = rbox(4.2, 0.02, 3.0, 0.3, mat(0xe3dcfb, { roughness: 1 }), -8.0, 0.012, -4.9, scene, false);
     rugMgr.receiveShadow = true;
     desk(-8.0, -5.3, { w: 2.2, d: 1.0, screen: 0x6a5fc1, laptop: true });
-    chair(-8.0, -4.45, Math.PI, 0x422082);
+    chair(-8.0, -4.62, Math.PI, 0x422082);
     bookshelf(ROOM.minX + 0.25, -4.6, Math.PI / 2);
     plant(-10.3, -6.4, 1.15);
     const deskLamp = new THREE.Group();
@@ -458,18 +458,20 @@ export function buildRoom(ctx) {
     nav.blockCircle(MEET.x, MEET.z, 1.25, 0.3);
 
     const meetingSeats = [];
+    const meetingChairs = [];
     for (let i = 0; i < 4; i++) {
         const a = i * Math.PI / 2 + Math.PI / 4;
         chair(MEET.x + Math.sin(a) * 1.72, MEET.z + Math.cos(a) * 1.72, a + Math.PI, 0x6a5fc1);
         meetingSeats.push([MEET.x + Math.sin(a) * 2.15, MEET.z + Math.cos(a) * 2.15]);
+        meetingChairs.push([MEET.x + Math.sin(a) * 1.72, MEET.z + Math.cos(a) * 1.72]);
     }
 
     // Meja staf kantor
     rbox(3.8, 0.02, 2.3, 0.25, mat(0xd8ecfb, { roughness: 1 }), -7.1, 0.012, 4.1, scene, false).receiveShadow = true;
     desk(-8.6, 3.4, { screen: 0x65a30d });
-    chair(-8.6, 4.3, Math.PI, 0x3f6212);
+    chair(-8.6, 4.17, Math.PI, 0x3f6212);
     desk(-5.6, 3.4, { screen: 0xdb2777 });
-    chair(-5.6, 4.3, Math.PI, 0x9d174d);
+    chair(-5.6, 4.17, Math.PI, 0x9d174d);
 
     // Printer & lemari arsip
     const printer = new THREE.Group();
@@ -774,15 +776,16 @@ export function buildRoom(ctx) {
 
     return {
         meetingSeats,
+        meetingChairs,
         drawBoard,
         drawTv,
         setTimeOfDay,
         sun,
         tick,
         homes: {
-            manager: { x: -8.0, z: -4.45, rot: Math.PI },
-            restock: { x: -8.6, z: 4.3, rot: Math.PI },
-            audit: { x: -5.6, z: 4.3, rot: Math.PI }
+            manager: { x: -8.0, z: -4.62, rot: Math.PI },
+            restock: { x: -8.6, z: 4.17, rot: Math.PI },
+            audit: { x: -5.6, z: 4.17, rot: Math.PI }
         }
     };
 }

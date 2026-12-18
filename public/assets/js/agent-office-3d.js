@@ -194,7 +194,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     // Siang/malam mengikuti jam WIB (diperbarui tiap menit)
     setInterval(() => room.setTimeOfDay(wibHour()), 60000);
 
-    const homes = Object.assign({}, room.homes, { logistics: { x: 4.1, z: 6.05, rot: Math.PI } });
+    const homes = Object.assign({}, room.homes, { logistics: { x: 4.1, z: 5.92, rot: Math.PI } });
     const team = await buildStaff(ctx, homes);
     const staff = team.staff;
     const moveStaff = team.moveStaff;
@@ -330,10 +330,12 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         scheduleReset(10000);
     }
 
-    function gatherAtTable(lines, talking) {
+    /** Kumpulkan staf di meja rapat: duduk di kursi rapat (seated) atau berdiri di sekeliling meja. */
+    function gatherAtTable(lines, talking, seated) {
         Object.keys(staff).forEach((role, i) => {
-            const seat = room.meetingSeats[[2, 3, 1, 0][i % 4]];
-            moveStaff(role, seat[0], seat[1], lines[role], talking, [MEET.x, MEET.z]);
+            const k = [2, 3, 1, 0][i % 4];
+            const seat = seated ? room.meetingChairs[k] : room.meetingSeats[k];
+            moveStaff(role, seat[0], seat[1], lines[role], talking, [MEET.x, MEET.z], seated ? { sit: true } : undefined);
         });
     }
 
@@ -345,7 +347,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         if (runBtn) runBtn.disabled = true;
 
         setOfficeStatus('is-meeting', 'Rapat Tim Agen Berlangsung', 'Seluruh staf berkumpul di meja rapat membahas kondisi gudang...');
-        gatherAtTable({ manager: 'Pimpin rapat', restock: 'Lapor stok kritis', audit: 'Lapor anomali', logistics: 'Siap buat PO' }, true);
+        gatherAtTable({ manager: 'Pimpin rapat', restock: 'Lapor stok kritis', audit: 'Lapor anomali', logistics: 'Siap buat PO' }, true, true);
         focusOn(MEET.x, MEET.z, true);
 
         try {

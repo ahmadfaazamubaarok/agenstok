@@ -11,8 +11,12 @@ const MODEL_BASE = '/assets/models/people/character-';
 const MODELS = { manager: 'male-d', restock: 'female-c', audit: 'female-d', logistics: 'worker' };
 const TARGET_HEIGHT = 1.4;
 const WALK_SPEED = 1.9;
-// Pergeseran model saat duduk agar pinggul pas di dudukan kursi (disetel dari pengamatan).
-const SIT_OFFSET = { y: 0.42, z: 0 };
+// Pose "sit" Kenney adalah duduk di lantai. Hasil pengukuran: bagian bawah pantat ada di y ≈ −0,17 dan punggung
+// di z ≈ −0,32 dari pangkal model. Dudukan kursi di y 0,53 dan sandaran mulai di z −0,20, jadi model dinaikkan
+// dan dimajukan agar tidak menembus kursi.
+const SIT_OFFSET = { y: 0.71, z: 0.14 };
+// Sudut lengan ke depan (radian) saat mengetik.
+const TYPE_REACH = 1.15;
 
 // Nama gerakan yang dipakai kantor 3D → nama klip di model Kenney.
 const CLIPS = {
@@ -78,6 +82,7 @@ export async function buildStaff(ctx, homes) {
         const actions = {};
         const face = null;
         const gltf = models[role];
+        let arms = [];
 
         if (gltf) {
             model = SkeletonUtils.clone(gltf.scene);
@@ -94,6 +99,7 @@ export async function buildStaff(ctx, homes) {
                     o.material.metalness = 0;
                 }
             });
+            arms = [model.getObjectByName('arm-left'), model.getObjectByName('arm-right')].filter(Boolean);
             mixer = new THREE.AnimationMixer(model);
             const byName = {};
             gltf.animations.forEach((clip) => { byName[clip.name] = clip; });
@@ -133,7 +139,7 @@ export async function buildStaff(ctx, homes) {
         const { labelEl, bubbleEl } = makeLabel(info.name, info.bubble);
 
         const s = {
-            role, info, root, model, mixer, actions, face, ring, labelEl, bubbleEl,
+            role, info, root, model, mixer, actions, face, ring, labelEl, bubbleEl, arms, sitSpot: null, typing: 0,
             home, path: [], faceRot: home.rot, talking: false,
             base: null, emoteAction: null, emoteTimer: 0,
             seated: false, sitBlend: 0, expression: { Surprised: 0, Sad: 0 }, exprTarget: { Surprised: 0, Sad: 0 },
@@ -197,9 +203,11 @@ export async function buildStaff(ctx, homes) {
     /**
      * Kirim staf ke titik (x,z). face = [x,z] yang dihadap setelah tiba.
      */
-    function moveStaff(role, x, z, bubble, talking, faceTo) {
+    function moveStaff(role, x, z, bubble, talking, faceTo, opts) {
         const s = staff[role];
         if (!s) return;
+        // Duduk di kursi selain kursi meja sendiri (mis. kursi rapat).
+        s.sitSpot = opts && opts.sit ? { x, z } : null;
         setBubble(s, bubble);
         s.talking = !!talking;
         s.exprTarget.Surprised = talking ? 0.35 : 0;
@@ -252,7 +260,9 @@ export async function buildStaff(ctx, homes) {
                 s.root.rotation.y = angleLerp(s.root.rotation.y, s.faceRot, Math.min(1, dt * 6));
             }
 
-            const wantSit = !moving && s.goingHome !== false && Math.hypot(p.x - s.home.x, p.z - s.home.z) < 0.1;
+            const atDesk = !moving && s.goingHome !== false && Math.hypot(p.x - s.home.x, p.z - s.home.z) < 0.1;
+            const atSpot = !moving && s.sitSpot !== null && Math.hypot(p.x - s.sitSpot.x, p.z - s.sitSpot.z) < 0.1;
+            const wantSit = atDesk || atSpot;
             s.seated = wantSit;
             if (!s.emoteAction || moving) setBase(s, moving ? 'Walking' : (wantSit ? 'Sitting' : 'Idle'));
             if (s.mixer && s.actions.Walking) s.actions.Walking.timeScale = 1.15;
@@ -276,6 +286,16 @@ export async function buildStaff(ctx, homes) {
                 });
             }
             if (s.mixer) s.mixer.update(dt);
+
+            // Mengetik: saat duduk di meja sendiri, kedua lengan diarahkan ke keyboard dan bergantian naik-turun.
+            s.typing += ((atDesk && s.sitBlend > 0.9 ? 1 : 0) - s.typing) * Math.min(1, dt * 4);
+            if (s.typing > 0.01 && s.arms.length === 2 && !reduceMotion) {
+                s.arms.forEach((arm, i) => {
+                    const tap = Math.sin(t * 16 + i * Math.PI + s.root.id) * 0.13;
+                    arm.rotateX(-(TYPE_REACH + tap) * s.typing);
+                    arm.rotateZ((i === 0 ? 1 : -1) * 0.25 * s.typing);
+                });
+            }
 
             s.ring.material.opacity = s.talking ? 0.5 + Math.sin(t * 6) * 0.3 : 0.4;
             labelPos.set(p.x, (s.seated ? 1.5 : 1.75), p.z);
