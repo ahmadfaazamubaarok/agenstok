@@ -4,12 +4,31 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { angleLerp } from './util.js';
 
 /**
- * Staf agen: model robot CC0 "RobotExpressive" (Quaternius, dimodifikasi Don McCurdy)
- * digandakan per peran, diwarnai, dan dianimasikan (Idle, Walking, Sitting, emote).
+ * Staf agen: karakter manusia "Mini Characters" karya Kenney (CC0), satu model per peran,
+ * dianimasikan dengan klip bawaannya (idle, walk, sit, interact, emote).
  */
-const MODEL_URL = '/assets/models/robot/RobotExpressive.glb';
-const TARGET_HEIGHT = 1.55;
+const MODEL_BASE = '/assets/models/people/character-';
+const MODELS = { manager: 'male-d', restock: 'female-c', audit: 'female-d', logistics: 'worker' };
+const TARGET_HEIGHT = 1.4;
 const WALK_SPEED = 1.9;
+// Pergeseran model saat duduk agar pinggul pas di dudukan kursi (disetel dari pengamatan).
+const SIT_OFFSET = { y: 0.42, z: 0 };
+
+// Nama gerakan yang dipakai kantor 3D → nama klip di model Kenney.
+const CLIPS = {
+    Idle: 'idle',
+    Walking: 'walk',
+    Sitting: 'sit',
+    Wave: 'interact-right',
+    ThumbsUp: 'emote-yes',
+    Yes: 'emote-yes',
+    No: 'emote-no',
+    Jump: 'jump',
+    Dance: 'jump',
+    PickUp: 'pick-up'
+};
+// Klip gerakan singkat yang diputar sekali lalu kembali ke pose dasar.
+const ONE_SHOT = ['interact-right', 'emote-yes', 'emote-no', 'pick-up'];
 
 export const ROLES = {
     manager: { name: 'Manajer', color: 0x6a5fc1, desc: 'Menerima perintah dari chat, menyusun rencana kerja, dan memimpin rapat agen.', bubble: 'Siaga di chat' },
@@ -21,18 +40,16 @@ export const ROLES = {
 export async function buildStaff(ctx, homes) {
     const { scene, nav, labelsLayer, kit, reduceMotion } = ctx;
     const staff = {};
-    let gltf = null;
-    try {
-        gltf = await new GLTFLoader().loadAsync(MODEL_URL);
-    } catch (e) {
-        console.warn('Model robot gagal dimuat, memakai bentuk sederhana.', e);
-    }
-
-    let modelScale = 1;
-    if (gltf) {
-        const bb = new THREE.Box3().setFromObject(gltf.scene);
-        modelScale = TARGET_HEIGHT / Math.max(0.001, bb.max.y - bb.min.y);
-    }
+    const loader = new GLTFLoader();
+    const models = {};
+    await Promise.all(Object.entries(MODELS).map(async ([role, file]) => {
+        try {
+            models[role] = await loader.loadAsync(MODEL_BASE + file + '.glb');
+        } catch (e) {
+            console.warn('Model karakter ' + file + ' gagal dimuat, memakai bentuk sederhana.', e);
+            models[role] = null;
+        }
+    }));
 
     function makeLabel(name, bubble) {
         if (!labelsLayer) return { labelEl: null, bubbleEl: null };
@@ -49,25 +66,7 @@ export async function buildStaff(ctx, homes) {
         return { labelEl, bubbleEl };
     }
 
-    function addHelmet(model, color) {
-        const head = model.getObjectByName('Head');
-        if (!head) return;
-        const helmet = new THREE.Group();
-        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), kit.mat(color, { roughness: 0.35 }));
-        shell.castShadow = true;
-        helmet.add(shell);
-        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 24), kit.mat(color, { roughness: 0.35 }));
-        brim.position.set(0, 0.005, 0.03);
-        helmet.add(brim);
-        head.add(helmet);
-        head.updateWorldMatrix(true, false);
-        const ws = new THREE.Vector3();
-        head.getWorldScale(ws);
-        helmet.scale.setScalar(1 / ws.x);
-        helmet.position.set(0, 0.24 / ws.y, 0);
-    }
-
-    function createRobot(role, home) {
+    function createCharacter(role, home) {
         const info = ROLES[role];
         const root = new THREE.Group();
         root.position.set(home.x, 0, home.z);
@@ -77,39 +76,37 @@ export async function buildStaff(ctx, homes) {
         let model;
         let mixer = null;
         const actions = {};
-        let face = null;
+        const face = null;
+        const gltf = models[role];
 
         if (gltf) {
             model = SkeletonUtils.clone(gltf.scene);
-            model.scale.setScalar(modelScale);
+            const bb = new THREE.Box3().setFromObject(gltf.scene);
+            model.scale.setScalar(TARGET_HEIGHT / Math.max(0.001, bb.max.y - bb.min.y));
             model.traverse((o) => {
                 if (!o.isMesh) return;
                 o.castShadow = true;
                 o.receiveShadow = true;
                 o.frustumCulled = false;
-                if (o.material && o.material.name === 'Main') {
+                if (o.material) {
                     o.material = o.material.clone();
-                    o.material.color.setHex(info.color);
-                    o.material.roughness = 0.35;
-                    o.material.metalness = 0.25;
-                } else if (o.material) {
-                    o.material = o.material.clone();
-                    o.material.roughness = Math.min(o.material.roughness, 0.45);
+                    o.material.roughness = 0.7;
+                    o.material.metalness = 0;
                 }
-                if (o.morphTargetDictionary && o.morphTargetDictionary.Surprised !== undefined) face = o;
             });
             mixer = new THREE.AnimationMixer(model);
-            gltf.animations.forEach((clip) => {
+            const byName = {};
+            gltf.animations.forEach((clip) => { byName[clip.name] = clip; });
+            Object.entries(CLIPS).forEach(([alias, clipName]) => {
+                const clip = byName[clipName];
+                if (!clip) return;
                 const a = mixer.clipAction(clip);
-                // "Sitting" & "Standing" adalah transisi singkat (0,42 dtk), bukan pose diam: putar sekali lalu tahan
-                // di frame terakhir. Bila diulang, robot terlihat berkedut karena terus "jatuh terduduk".
-                if (['Wave', 'ThumbsUp', 'Yes', 'No', 'Jump', 'Punch', 'Standing', 'Sitting'].includes(clip.name)) {
+                if (ONE_SHOT.includes(clipName)) {
                     a.clampWhenFinished = true;
                     a.loop = THREE.LoopOnce;
                 }
-                actions[clip.name] = a;
+                actions[alias] = a;
             });
-            if (role === 'logistics' || role === 'restock') addHelmet(model, role === 'logistics' ? 0xfacc15 : 0xf8fafc);
         } else {
             model = new THREE.Group();
             const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.7, 6, 14), kit.mat(info.color, { roughness: 0.4 }));
@@ -148,8 +145,6 @@ export async function buildStaff(ctx, homes) {
             });
         }
         setBase(s, 'Sitting', 0);
-        // Saat halaman dibuka, robot langsung dalam pose duduk akhir (tanpa animasi duduk).
-        if (s.actions.Sitting) s.actions.Sitting.time = s.actions.Sitting.getClip().duration;
         s.seated = true;
         staff[role] = s;
         return s;
@@ -172,10 +167,7 @@ export async function buildStaff(ctx, homes) {
         s.emoteAction.fadeOut(0.3);
         s.emoteAction = null;
         if (s.base && s.actions[s.base]) {
-            const base = s.actions[s.base].reset();
-            // Setelah emote sambil duduk, kembali ke pose duduk akhir (jangan ulang gerakan duduk).
-            if (s.base === 'Sitting') base.time = base.getClip().duration;
-            base.fadeIn(0.3).play();
+            s.actions[s.base].reset().fadeIn(0.3).play();
         }
     }
 
@@ -183,13 +175,15 @@ export async function buildStaff(ctx, homes) {
     function emote(role, name, seconds) {
         const s = staff[role];
         if (!s || !s.mixer || !s.actions[name] || s.path.length) return;
-        if (s.seated && name !== 'Wave' && name !== 'Yes' && name !== 'No') return;
+        // Klip emote adalah pose berdiri; diputar saat duduk akan membuat karakter melayang di atas kursi.
+        if (s.seated) return;
         if (s.emoteAction) s.emoteAction.fadeOut(0.15);
         const a = s.actions[name];
         a.reset().setEffectiveWeight(1).fadeIn(0.2).play();
         if (s.base && s.actions[s.base] && !s.seated) s.actions[s.base].fadeOut(0.2);
         s.emoteAction = a;
-        s.emoteTimer = seconds || 0;
+        // Klip berulang (mis. lompat/menari) dihentikan oleh timer.
+        s.emoteTimer = seconds || (a.loop === THREE.LoopOnce ? 0 : Math.max(0.9, a.getClip().duration * 2));
     }
 
     function setBubble(s, text) {
@@ -263,10 +257,10 @@ export async function buildStaff(ctx, homes) {
             if (!s.emoteAction || moving) setBase(s, moving ? 'Walking' : (wantSit ? 'Sitting' : 'Idle'));
             if (s.mixer && s.actions.Walking) s.actions.Walking.timeScale = 1.15;
 
-            // Duduk: turunkan robot sedikit ke kursi.
+            // Duduk: sesuaikan posisi pose duduk ke dudukan kursi.
             s.sitBlend += ((wantSit ? 1 : 0) - s.sitBlend) * Math.min(1, dt * 5);
-            s.model.position.y = -0.03 * s.sitBlend;
-            s.model.position.z = 0.1 * s.sitBlend;
+            s.model.position.y = SIT_OFFSET.y * s.sitBlend;
+            s.model.position.z = SIT_OFFSET.z * s.sitBlend;
 
             if (s.emoteTimer > 0) {
                 s.emoteTimer -= dt;
@@ -284,15 +278,19 @@ export async function buildStaff(ctx, homes) {
             if (s.mixer) s.mixer.update(dt);
 
             s.ring.material.opacity = s.talking ? 0.5 + Math.sin(t * 6) * 0.3 : 0.4;
-            labelPos.set(p.x, (s.seated ? 1.55 : 1.85), p.z);
+            labelPos.set(p.x, (s.seated ? 1.5 : 1.75), p.z);
             project(labelPos, s.labelEl);
             if (s.labelEl) s.labelEl.classList.toggle('is-talking', s.talking);
         });
     }
 
+    // Kursi tiap staf jadi rintangan bagi staf lain (agar tidak berjalan menembus rekan yang duduk).
+    // Staf pemilik kursi tetap bisa keluar-masuk: titik awal/akhir jalur boleh berada di rintangan.
+    Object.values(homes).forEach((h) => nav.blockCircle(h.x, h.z, 0.3, 0.12));
+
     const pickTargets = [];
     Object.keys(ROLES).forEach((role) => {
-        const s = createRobot(role, homes[role]);
+        const s = createCharacter(role, homes[role]);
         pickTargets.push(s.root);
     });
 
@@ -304,5 +302,5 @@ export async function buildStaff(ctx, homes) {
         return o ? Object.values(staff).find((s) => s.root === o) : null;
     }
 
-    return { staff, moveStaff, sendHome, emote, setMood, tick, pick, hasModel: !!gltf };
+    return { staff, moveStaff, sendHome, emote, setMood, tick, pick, hasModel: Object.values(models).some(Boolean), sitOffset: SIT_OFFSET };
 }

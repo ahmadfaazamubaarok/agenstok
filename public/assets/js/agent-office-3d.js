@@ -242,7 +242,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     function resetAll() {
         if (meetingBusy) return;
         Object.keys(staff).forEach((role) => { team.sendHome(role); team.setMood(role, null); });
-        setOfficeStatus('', 'Kantor Agen 3D Siaga', 'Seret untuk putar kamera, scroll untuk zoom · klik robot untuk melihat tugasnya');
+        setOfficeStatus('', 'Kantor Agen 3D Siaga', 'Seret untuk putar kamera, scroll untuk zoom · klik staf untuk melihat tugasnya');
         if (autoFocused) resetCamera();
     }
 
@@ -527,8 +527,8 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     }
 
     const TOUR = [
-        { title: 'Selamat datang di Markas Agen AI', text: 'Setiap robot di sini mewakili peran agen AI Anda. Mereka bergerak sesuai pekerjaan yang benar-benar sedang dijalankan sistem. Siang dan malam di kantor juga mengikuti jam WIB.', go: () => resetCamera(900) },
-        { title: 'Manajer', text: 'Manajer menerima perintah dari chat dan membagi tugas. Untuk permintaan besar, manajer menyusun rencana kerja bertahap untuk Anda setujui dulu. Klik robot mana pun untuk melihat tugasnya.', go: () => { tourFocus(homes.manager.x, homes.manager.z - 0.3); tourSay('manager', 'Halo, saya Manajer!', 'Wave'); } },
+        { title: 'Selamat datang di Markas Agen AI', text: 'Setiap staf di sini mewakili peran agen AI Anda. Mereka bergerak sesuai pekerjaan yang benar-benar sedang dijalankan sistem. Siang dan malam di kantor juga mengikuti jam WIB.', go: () => resetCamera(900) },
+        { title: 'Manajer', text: 'Manajer menerima perintah dari chat dan membagi tugas. Untuk permintaan besar, manajer menyusun rencana kerja bertahap untuk Anda setujui dulu. Klik staf mana pun untuk melihat tugasnya.', go: () => { tourFocus(homes.manager.x, homes.manager.z - 0.3); tourSay('manager', 'Halo, saya Manajer!', 'Wave'); } },
         { title: 'Papan rapat', text: 'Papan menampilkan jumlah usulan yang menunggu keputusan Anda. Saat rencana berjalan, papan berubah menjadi daftar langkah dengan tanda selesai.', go: () => tourFocus(BOARD_SPOT[0], BOARD_SPOT[1] + 0.4) },
         { title: 'TV pantauan stok', text: 'TV di ruang santai menampilkan angka asli: produk habis, menipis, pesanan pembelian terbuka, dan usulan agen.', go: () => tourFocus(-9.6, -0.5) },
         { title: 'Meja rapat', text: 'Tekan Rapat Agen: semua staf berkumpul di sini, memeriksa semua gudang, lalu menaruh usulan (restock, transaksi janggal, stok tidak bergerak) di tab Persetujuan.', go: () => tourFocus(MEET.x, MEET.z) },

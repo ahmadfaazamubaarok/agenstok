@@ -1,7 +1,7 @@
 /**
- * Peta jalan sederhana untuk robot: grid 0,25 m di atas lantai, rintangan berupa persegi
+ * Peta jalan sederhana untuk staf: grid 0,25 m di atas lantai, rintangan berupa persegi
  * (meja, rak, dinding partisi) dan lingkaran (meja rapat). Jalur dicari dengan A* lalu
- * dirapikan (string pulling) agar langkah robot terlihat alami, bukan zig-zag.
+ * dirapikan (string pulling) agar langkah staf terlihat alami, bukan zig-zag.
  */
 export function createNav(bounds, cell) {
     const size = cell || 0.25;
@@ -64,7 +64,7 @@ export function createNav(bounds, cell) {
 
     /**
      * Cari jalur dari (x0,z0) ke (x1,z1). Titik awal/akhir boleh berada di dalam rintangan
-     * (mis. kursi di depan meja): robot keluar/masuk lewat sel bebas terdekat.
+     * (mis. kursi di depan meja): staf keluar/masuk lewat sel bebas terdekat.
      * @returns {Array<{x:number,z:number}>}
      */
     function findPath(x0, z0, x1, z1) {

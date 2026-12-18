@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Pembantu geometri, material, dan tekstur untuk kantor 3D.
- * Semua objek statis didaftarkan ke peta rintangan (nav) agar robot berjalan memutar.
+ * Semua objek statis didaftarkan ke peta rintangan (nav) agar staf berjalan memutar.
  */
 export function createKit(scene, opts) {
     const quality = opts.quality;
