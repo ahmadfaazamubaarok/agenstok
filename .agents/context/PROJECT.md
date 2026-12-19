@@ -5,7 +5,7 @@
 ## Ringkasan
 Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
 
-**Status produksi:** berpindah dari Hostinger Shared Hosting ke **VPS** (detail provider, OS, web server, path deploy, dan status wildcard subdomain/SSL `(belum diverifikasi)`). Domain sebelumnya `bakekok.web.id` (Super Admin `app.bakekok.web.id`, tenant `<subdomain>.bakekok.web.id`, mis. `bisa.bakekok.web.id`).
+**Status produksi:** live di **VPS Ubuntu** (`/var/www/agenstok.my.id`, deploy via `git pull`), domain `agenstok.my.id` (Super Admin di `app.agenstok.my.id`, tenant di `<subdomain>.agenstok.my.id`). Detail web server & SSL wildcard `(belum diverifikasi)`.
 
 ## Tech stack
 - Bahasa/Framework: PHP 8.3.37 (Apache), CodeIgniter v4.7.6 (`codeigniter4/appstarter`)
@@ -36,9 +36,10 @@ docker compose exec app php vendor/bin/phpunit
   - Tenant (nantinya): `http://<subdomain>.localhost:5000` (mis. `http://budi.localhost:5000`)
   - Default CI4 saat ini: `http://localhost:5000`
 - Akses dari HP saat development: `adb reverse tcp:5000 tcp:5000` (Android, USB debugging) lalu buka `*.localhost:5000` di Chrome HP; alternatif LAN: `tenant.baseDomain = '<ip-lan>.nip.io'`.
-- Deploy produksi (VPS — detail stack & path `(belum diverifikasi)`):
-  - Sebelumnya di Hostinger Shared Hosting (`public_html/` + `stoq/` sejajar, subdomain manual via hPanel).
-  - Setelah migrasi ke VPS: jalankan `php spark migrate` (+ `php spark db:seed ArticleSeeder` untuk konten dokumentasi awal), pastikan folder `public/uploads/articles/` writable oleh web server, dan aktifkan ekstensi PHP `gd` (dengan dukungan WebP) bila ingin kompresi gambar artikel otomatis.
+- Deploy produksi (VPS Ubuntu — `/var/www/agenstok.my.id`):
+  1. `cd /var/www/agenstok.my.id && git pull`
+  2. `php spark migrate` (+ `php spark db:seed ArticleSeeder` untuk konten dokumentasi awal).
+  3. Pastikan `public/uploads/articles/` writable oleh user web server, dan aktifkan ekstensi PHP `gd` (dengan dukungan WebP) bila ingin kompresi gambar artikel otomatis.
 
 ## Struktur folder
 - `app/` - Kode aplikasi CodeIgniter 4 (Controllers, Models, Filters, Libraries/Services, Views, Config, Language, Database/Migrations)

@@ -165,7 +165,14 @@
             </table>
         </div>
 
-        <?= $this->include('partials/_pagination') ?>
+        <?php if ($pager !== null): ?>
+            <?= view('partials/_pagination', [
+                'baseUrl'     => '/admin/articles',
+                'queryParams' => ['q' => $search, 'status' => $status, 'category' => $categoryUuid],
+                'pager'       => $pager,
+                'perPage'     => $perPage ?? 25,
+            ]) ?>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 <?= $this->endSection() ?>

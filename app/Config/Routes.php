@@ -39,6 +39,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('activity-logs', 'Admin\ActivityLogController::index');
 
         // Article & Documentation CMS (Super Admin)
+        $routes->get('article', static fn () => redirect()->to('/admin/articles'));
         $routes->get('articles', 'Admin\ArticleController::index');
         $routes->get('articles/new', 'Admin\ArticleController::new');
         $routes->post('articles', 'Admin\ArticleController::create');

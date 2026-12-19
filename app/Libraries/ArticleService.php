@@ -289,13 +289,13 @@ class ArticleService
             $this->articles->insert($data);
             $newId   = (int) $this->articles->getInsertID();
             $created = $this->articles->find($newId);
-            ActivityLogger::log('article.create', 'article', $newId, ['title' => $title, 'status' => $status], null, $actorId);
+            (new ActivityLogger())->log('article.create', 'article', $newId, ['title' => $title, 'status' => $status], null, $actorId);
 
             return ['ok' => true, 'id' => $newId, 'uuid' => (string) ($created['uuid'] ?? '')];
         }
 
         $this->articles->update($id, $data);
-        ActivityLogger::log('article.update', 'article', $id, ['title' => $title, 'status' => $status], null, $actorId);
+        (new ActivityLogger())->log('article.update', 'article', $id, ['title' => $title, 'status' => $status], null, $actorId);
 
         return ['ok' => true, 'id' => $id, 'uuid' => (string) ($existing['uuid'] ?? '')];
     }
@@ -317,7 +317,7 @@ class ArticleService
         }
 
         $this->articles->update((int) $article['id'], $payload);
-        ActivityLogger::log('article.status', 'article', (int) $article['id'], [
+        (new ActivityLogger())->log('article.status', 'article', (int) $article['id'], [
             'title' => $article['title'],
             'from'  => $article['status'],
             'to'    => $newStatus,
