@@ -12,10 +12,10 @@ services:
     volumes:
       - .:/var/www/html
     environment:
-      CI_ENVIRONMENT: development
+      CI_ENVIRONMENT: "${CI_ENVIRONMENT:-development}"
       # Gateway WhatsApp agen (perangkat tertaut). Ganti token untuk produksi.
       WA_GATEWAY_URL: http://wa-gateway:3001
-      WA_GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-agenstok-dev-wa-token}
+      WA_GATEWAY_TOKEN: "${WA_GATEWAY_TOKEN:?WA_GATEWAY_TOKEN belum diisi di .env}"
     depends_on:
       db:
         condition: service_healthy
@@ -26,10 +26,10 @@ services:
     container_name: stoq-wa
     restart: unless-stopped
     environment:
-      GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-agenstok-dev-wa-token}
+      GATEWAY_TOKEN: "${WA_GATEWAY_TOKEN:?WA_GATEWAY_TOKEN belum diisi di .env}"
       WEBHOOK_URL: http://app/webhooks/wa
       # 1 = mode tiruan (tanpa WhatsApp sungguhan) untuk pengujian.
-      WA_MOCK: ${WA_MOCK:-0}
+      WA_MOCK: "${WA_MOCK:-0}"
     volumes:
       - stoq_wa_sessions:/data/sessions
 
@@ -41,15 +41,15 @@ services:
     environment:
       MYSQL_DATABASE: stoq
       MYSQL_USER: stoq
-      MYSQL_PASSWORD: stoq_dev_password
-      MYSQL_ROOT_PASSWORD: stoq_root_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?MYSQL_PASSWORD belum diisi di .env}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD belum diisi di .env}"
     ports:
       - "3307:3306"
     volumes:
       - stoq_mysql_data:/var/lib/mysql
       - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pstoq_root_password"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 5s
       retries: 12

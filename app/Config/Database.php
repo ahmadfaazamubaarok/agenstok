@@ -166,7 +166,7 @@ class Database extends Config
         'DSN'         => '',
         'hostname'    => 'db',
         'username'    => 'stoq',
-        'password'    => 'stoq_dev_password',
+        'password'    => '', // diisi lewat database.tests.password di .env,
         'database'    => 'stoq_test',
         'DBDriver'    => 'MySQLi',
         'DBPrefix'    => '',

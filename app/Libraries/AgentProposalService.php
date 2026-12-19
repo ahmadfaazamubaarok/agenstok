@@ -203,12 +203,20 @@ class AgentProposalService
             return ['ok' => false, 'error' => 'Usulan ini tidak bisa dijadikan pesanan.'];
         }
 
+        // Klaim atomik dulu (pending -> approved) agar klik ganda / balapan dengan
+        // auto-approve tidak membuat dua PO dari usulan yang sama.
+        if (! $this->claimDecided($tenantId, (int) $proposal['id'], $userId, self::STATUS_APPROVED, '', null)) {
+            return ['ok' => false, 'error' => 'Usulan ini sudah diputuskan sebelumnya.'];
+        }
+
         $res = $this->createOrderFromProposal($tenantId, $userId, $proposal, $overrides, 'agent');
         if (! $res['ok']) {
+            $this->revertClaim($tenantId, (int) $proposal['id']);
+
             return $res;
         }
 
-        $this->markDecided((int) $proposal['id'], $userId, self::STATUS_APPROVED, 'Pesanan dibuat: ' . $res['detail'], $res['po_no']);
+        $this->finalizeClaim($tenantId, (int) $proposal['id'], 'Pesanan dibuat: ' . $res['detail'], $res['po_no']);
         (new ActivityLogger())->log('agent_proposal.approved', 'agent_proposal', (int) $proposal['id'], [
             'kind'  => $proposal['kind'],
             'po_no' => $res['po_no'],
@@ -248,14 +256,20 @@ class AgentProposalService
             return ['ok' => false, 'error' => 'Total usulan di atas batas otonomi.'];
         }
 
+        if (! $this->claimDecided($tenantId, $proposalId, null, self::STATUS_APPROVED, '', null)) {
+            return ['ok' => false, 'error' => 'Usulan ini sudah diputuskan sebelumnya.'];
+        }
+
         $res = $this->createOrderFromProposal($tenantId, $actorUserId, $proposal, null, 'agent_auto');
         if (! $res['ok']) {
+            $this->revertClaim($tenantId, $proposalId);
+
             return $res;
         }
 
         $note = 'Dijalankan otomatis oleh agen (total Rp ' . number_format((float) $res['total'], 0, ',', '.')
             . ' di bawah batas Rp ' . number_format($limit, 0, ',', '.') . ').';
-        $this->markDecided($proposalId, null, self::STATUS_APPROVED, $note, $res['po_no']);
+        $this->finalizeClaim($tenantId, $proposalId, $note, $res['po_no']);
         (new AgentActivityService())->log($tenantId, 'agent', null, 'proposal.auto_approved', 'Agen membuat pesanan ' . $res['po_no'] . ' secara otomatis', $proposal['title'] . '. ' . $note, '/purchase-orders/' . $res['po_uuid'], [
             'proposal_id' => $proposalId,
             'po_no'       => $res['po_no'],
@@ -312,7 +326,9 @@ class AgentProposalService
         }
 
         $defaultNote = $status === self::STATUS_REJECTED ? 'Ditolak owner' : 'Ditandai wajar oleh owner';
-        $this->markDecided((int) $proposal['id'], $userId, $status, trim($note) !== '' ? trim($note) : $defaultNote, null);
+        if (! $this->claimDecided($tenantId, (int) $proposal['id'], $userId, $status, trim($note) !== '' ? trim($note) : $defaultNote, null)) {
+            return ['ok' => false, 'error' => 'Usulan ini sudah diputuskan sebelumnya.'];
+        }
 
         (new ActivityLogger())->log('agent_proposal.' . $status, 'agent_proposal', (int) $proposal['id'], [
             'kind' => $proposal['kind'],
@@ -349,17 +365,59 @@ class AgentProposalService
         return $proposal;
     }
 
-    private function markDecided(int $id, ?int $userId, string $status, string $note, ?string $resultRef): void
+    /**
+     * Putuskan usulan secara atomik: hanya berhasil bila status masih pending.
+     * Mengembalikan false bila usulan sudah diputuskan proses lain.
+     */
+    private function claimDecided(int $tenantId, int $id, ?int $userId, string $status, string $note, ?string $resultRef): bool
     {
         $now = gmdate('Y-m-d H:i:s');
-        Database::connect()->table('agent_proposals')->where('id', $id)->update([
-            'status'        => $status,
-            'decided_by'    => $userId,
-            'decided_at'    => $now,
-            'decision_note' => mb_substr($note, 0, 500),
-            'result_ref'    => $resultRef,
-            'updated_at'    => $now,
-        ]);
+        $db  = Database::connect();
+        $db->table('agent_proposals')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->where('status', self::STATUS_PENDING)
+            ->update([
+                'status'        => $status,
+                'decided_by'    => $userId,
+                'decided_at'    => $now,
+                'decision_note' => mb_substr($note, 0, 500),
+                'result_ref'    => $resultRef,
+                'updated_at'    => $now,
+            ]);
+
+        return $db->affectedRows() === 1;
+    }
+
+    /** Lengkapi catatan hasil setelah PO berhasil dibuat dari usulan yang sudah diklaim. */
+    private function finalizeClaim(int $tenantId, int $id, string $note, ?string $resultRef): void
+    {
+        Database::connect()->table('agent_proposals')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->where('status', self::STATUS_APPROVED)
+            ->update([
+                'decision_note' => mb_substr($note, 0, 500),
+                'result_ref'    => $resultRef,
+                'updated_at'    => gmdate('Y-m-d H:i:s'),
+            ]);
+    }
+
+    /** Kembalikan usulan ke pending bila pembuatan PO gagal setelah diklaim. */
+    private function revertClaim(int $tenantId, int $id): void
+    {
+        Database::connect()->table('agent_proposals')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->where('status', self::STATUS_APPROVED)
+            ->update([
+                'status'        => self::STATUS_PENDING,
+                'decided_by'    => null,
+                'decided_at'    => null,
+                'decision_note' => null,
+                'result_ref'    => null,
+                'updated_at'    => gmdate('Y-m-d H:i:s'),
+            ]);
     }
 
     /**

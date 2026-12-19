@@ -158,6 +158,14 @@ class AiAgentController extends BaseController
             ]);
         }
 
+        if (mb_strlen($message) > 4000) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'error'     => 'Pertanyaan terlalu panjang (maksimal 4000 karakter).',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
         $historySvc = new AiChatHistoryService();
         $session    = $sessionUuid !== '' ? $historySvc->findSessionByUuid($userId, $tenantId, $sessionUuid) : null;
         if ($session === null) {

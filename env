@@ -121,3 +121,10 @@ SUPERADMIN_NAME = Super Admin
 # variabel lingkungan WA_GATEWAY_TOKEN (dipakai bersama oleh app dan wa-gateway).
 # WA_GATEWAY_URL = 'http://wa-gateway:3001'
 # WA_GATEWAY_TOKEN = 'ganti-dengan-token-rahasia-panjang'
+
+# --- Docker Compose (salin ke .env lalu isi; jangan commit .env) ---
+# WA_GATEWAY_TOKEN = token acak panjang, sama untuk app dan wa-gateway
+# MYSQL_PASSWORD = password user database stoq
+# MYSQL_ROOT_PASSWORD = password root MySQL
+# database.tests.password = sama dengan MYSQL_PASSWORD (untuk PHPUnit)
+# Di VPS isi juga: CI_ENVIRONMENT = production

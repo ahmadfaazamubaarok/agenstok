@@ -75,15 +75,22 @@ class AiActionService
             return ['ok' => false, 'error' => 'Token konfirmasi tidak valid.'];
         }
 
-        $key    = $this->cacheKey($tenantId, $userId, $token);
+        $key = $this->cacheKey($tenantId, $userId, $token);
+
+        // Token sekali pakai: ambil + hapus di bawah kunci file agar dua konfirmasi
+        // bersamaan tidak sama-sama mengeksekusi draft yang sama.
+        // shortcut: flock hanya mengunci satu server (cache juga file di server yang sama);
+        // pindah ke cache/DB bersama bila aplikasi jalan di banyak server.
+        $lock   = $this->acquireTokenLock();
         $record = $this->cache->get($key);
+        if (is_array($record)) {
+            $this->cache->delete($key);
+        }
+        $this->releaseTokenLock($lock);
 
         if (! is_array($record) || (int) ($record['user_id'] ?? 0) !== $userId || (int) ($record['tenant_id'] ?? 0) !== $tenantId) {
             return ['ok' => false, 'error' => 'Draft aksi sudah kedaluwarsa atau tidak ditemukan. Silakan buat ulang permintaan.'];
         }
-
-        // Token sekali pakai: hapus langsung agar tidak bisa dieksekusi dua kali.
-        $this->cache->delete($key);
 
         if ($decision !== 'confirm') {
             return ['ok' => true, 'message' => 'Aksi dibatalkan. Tidak ada data yang diubah.'];
@@ -492,6 +499,33 @@ class AiActionService
         $errors = is_array($res['errors'] ?? null) ? $res['errors'] : [];
 
         return $errors !== [] ? (string) reset($errors) : $fallback;
+    }
+
+    /** @return resource|null */
+    private function acquireTokenLock()
+    {
+        $dir = WRITEPATH . 'cache';
+        if (! is_dir($dir)) {
+            return null;
+        }
+        // Satu berkas kunci bersama: bagian kritisnya hanya ambil+hapus cache (milidetik),
+        // jadi tidak perlu berkas per token yang menumpuk di writable/cache.
+        $handle = @fopen($dir . DIRECTORY_SEPARATOR . 'ai_action.lock', 'c');
+        if ($handle === false) {
+            return null;
+        }
+        flock($handle, LOCK_EX);
+
+        return $handle;
+    }
+
+    /** @param resource|null $handle */
+    private function releaseTokenLock($handle): void
+    {
+        if (is_resource($handle)) {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
     }
 
     private function cacheKey(int $tenantId, int $userId, string $token): string

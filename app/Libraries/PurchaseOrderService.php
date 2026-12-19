@@ -130,7 +130,7 @@ class PurchaseOrderService
 
         $total        = array_sum(array_map(static fn (array $l): float => $l['ordered_qty'] * $l['unit_price'], $lines));
         $expectedDate = trim((string) ($meta['expected_date'] ?? ''));
-        if ($expectedDate !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $expectedDate)) {
+        if ($expectedDate !== '' && ! self::isValidDate($expectedDate)) {
             $expectedDate = '';
         }
 
@@ -299,24 +299,40 @@ class PurchaseOrderService
             return ['ok' => false, 'error' => 'Isi jumlah barang yang diterima untuk minimal satu produk.'];
         }
 
+        // Klaim jumlah diterima secara atomik sebelum stok masuk dicatat, agar
+        // klik ganda / dua penerimaan bersamaan tidak menerima melebihi pesanan.
+        $db      = Database::connect();
+        $claimed = [];
+        foreach ($increments as $pid => $qty) {
+            $db->query(
+                'UPDATE purchase_order_items i
+                   JOIN purchase_orders po ON po.id = i.purchase_order_id
+                    SET i.received_qty = i.received_qty + ?
+                  WHERE i.tenant_id = ? AND i.purchase_order_id = ? AND i.product_id = ?
+                    AND po.tenant_id = ? AND po.status IN (?, ?)
+                    AND i.received_qty + ? <= i.ordered_qty + 0.0005',
+                [$qty, $tenantId, (int) $po['id'], $pid, $tenantId, self::STATUS_ORDERED, self::STATUS_PARTIAL, $qty]
+            );
+            if ($db->affectedRows() !== 1) {
+                $this->revertReceivedClaims($tenantId, (int) $po['id'], $claimed);
+
+                return ['ok' => false, 'error' => 'Pesanan ini sudah diterima atau dibatalkan oleh proses lain. Muat ulang halaman untuk melihat sisa pesanan.'];
+            }
+            $claimed[$pid] = $qty;
+        }
+
         $note = trim($notes);
         $res  = (new StockService($this->permissions))->post($userId, TransactionType::IN, (int) $po['warehouse_id'], $stockItems, [
             'reference_no' => $po['po_no'],
             'notes'        => 'Penerimaan ' . $po['po_no'] . ($note !== '' ? ' — ' . $note : ''),
         ], $tenantId);
         if (! ($res['ok'] ?? false)) {
+            $this->revertReceivedClaims($tenantId, (int) $po['id'], $claimed);
+
             return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Gagal mencatat penerimaan barang.')];
         }
 
-        $db  = Database::connect();
         $now = gmdate('Y-m-d H:i:s');
-        foreach ($increments as $pid => $qty) {
-            $db->table('purchase_order_items')
-                ->set('received_qty', 'received_qty + ' . $db->escape($qty), false)
-                ->where('purchase_order_id', (int) $po['id'])
-                ->where('product_id', $pid)
-                ->update();
-        }
 
         $remaining = $db->table('purchase_order_items')
             ->select('SUM(GREATEST(ordered_qty - received_qty, 0)) AS remaining', false)
@@ -325,11 +341,15 @@ class PurchaseOrderService
             ->getRowArray();
         $status = ((float) ($remaining['remaining'] ?? 0)) <= 0.0005 ? self::STATUS_RECEIVED : self::STATUS_PARTIAL;
 
-        $db->table('purchase_orders')->where('id', (int) $po['id'])->update([
-            'status'      => $status,
-            'updated_at'  => $now,
-            'received_at' => $status === self::STATUS_RECEIVED ? $now : null,
-        ]);
+        $db->table('purchase_orders')
+            ->where('tenant_id', $tenantId)
+            ->where('id', (int) $po['id'])
+            ->whereIn('status', self::OPEN_STATUSES)
+            ->update([
+                'status'      => $status,
+                'updated_at'  => $now,
+                'received_at' => $status === self::STATUS_RECEIVED ? $now : null,
+            ]);
 
         $this->logger->log('purchase_order.received', 'purchase_order', (int) $po['id'], [
             'po_no'          => $po['po_no'],
@@ -360,12 +380,20 @@ class PurchaseOrderService
 
         $now   = gmdate('Y-m-d H:i:s');
         $notes = trim($reason) !== '' ? trim((string) $po['notes'] . "\nDibatalkan: " . trim($reason)) : $po['notes'];
-        Database::connect()->table('purchase_orders')->where('id', (int) $po['id'])->update([
-            'status'       => self::STATUS_CANCELLED,
-            'notes'        => $notes,
-            'cancelled_at' => $now,
-            'updated_at'   => $now,
-        ]);
+        $db    = Database::connect();
+        $db->table('purchase_orders')
+            ->where('tenant_id', $tenantId)
+            ->where('id', (int) $po['id'])
+            ->whereIn('status', self::OPEN_STATUSES)
+            ->update([
+                'status'       => self::STATUS_CANCELLED,
+                'notes'        => $notes,
+                'cancelled_at' => $now,
+                'updated_at'   => $now,
+            ]);
+        if ($db->affectedRows() !== 1) {
+            return ['ok' => false, 'error' => 'Pesanan ini sudah selesai atau dibatalkan oleh proses lain.'];
+        }
 
         $this->logger->log('purchase_order.cancelled', 'purchase_order', (int) $po['id'], ['po_no' => $po['po_no']], $tenantId, $userId);
         (new AgentActivityService())->log($tenantId, 'user', $userId, 'po.cancelled', 'Pesanan ' . $po['po_no'] . ' dibatalkan', trim($reason) !== '' ? trim($reason) : null, '/purchase-orders/' . $po['uuid']);
@@ -503,6 +531,31 @@ class PurchaseOrderService
         $db->query('UPDATE tenant_counters SET last_number = ? WHERE tenant_id = ? AND counter_key = ?', [$next, $tenantId, $counterKey]);
 
         return sprintf('PO-%s-%04d', $ym, $next);
+    }
+
+    /**
+     * @param array<int, float> $claimed product_id => qty yang sudah diklaim
+     */
+    private function revertReceivedClaims(int $tenantId, int $poId, array $claimed): void
+    {
+        $db = Database::connect();
+        foreach ($claimed as $pid => $qty) {
+            $db->query(
+                'UPDATE purchase_order_items
+                    SET received_qty = GREATEST(received_qty - ?, 0)
+                  WHERE tenant_id = ? AND purchase_order_id = ? AND product_id = ?',
+                [$qty, $tenantId, $poId, $pid]
+            );
+        }
+    }
+
+    private static function isValidDate(string $date): bool
+    {
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) {
+            return false;
+        }
+
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
     private function validQty(mixed $raw, bool $allowDecimal): ?float

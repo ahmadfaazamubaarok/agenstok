@@ -83,7 +83,7 @@ class StockService
         }
 
         $todayWib = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $txDate) || $txDate > $todayWib) {
+        if (! self::isValidDate($txDate) || $txDate > $todayWib) {
             return ['ok' => false, 'error' => 'Tanggal transaksi tidak valid atau berada di masa depan.'];
         }
 
@@ -556,6 +556,15 @@ class StockService
         }
 
         return ['ok' => false, 'error' => 'Transaksi gagal diproses.'];
+    }
+
+    private static function isValidDate(string $date): bool
+    {
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) {
+            return false;
+        }
+
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
     private function toMilli(string $decimal): int

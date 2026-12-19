@@ -2,7 +2,6 @@
 
 namespace App\Libraries;
 
-use App\Enums\TenantStatus;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Enums\UserRole;
@@ -39,27 +38,6 @@ class AgentBriefingService
     {
         $this->proposals = $proposals ?? new AgentProposalService();
         $this->useAi     = $useAi ?? (new AiAgent())->isConfigured();
-    }
-
-    /**
-     * Jalankan rapat pagi untuk semua tenant aktif.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function runForAllTenants(string $trigger = 'cron'): array
-    {
-        $tenants = Database::connect()->table('tenants')
-            ->select('id')
-            ->where('status', TenantStatus::ACTIVE)
-            ->get()
-            ->getResultArray();
-
-        $results = [];
-        foreach ($tenants as $tenant) {
-            $results[] = $this->run((int) $tenant['id'], $trigger);
-        }
-
-        return $results;
     }
 
     /**
