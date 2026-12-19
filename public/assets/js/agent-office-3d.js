@@ -402,6 +402,49 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         });
     }
 
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    /** Tunggu sampai semua staf tiba dan duduk di kursi rapat (batas aman 20 detik). */
+    async function waitUntilSeated() {
+        const deadline = performance.now() + 20000;
+        let stillSince = 0;
+        while (performance.now() < deadline) {
+            const all = Object.values(staff);
+            if (all.every((s) => !s.path.length && s.seated)) return;
+            // Cadangan: bila ada yang berhenti tanpa duduk (jalur buntu), jangan gantung rapat.
+            if (all.every((s) => !s.path.length)) {
+                if (!stillSince) stillSince = performance.now();
+                if (performance.now() - stillSince > 900) return;
+            } else {
+                stillSince = 0;
+            }
+            await sleep(120);
+        }
+    }
+
+    /**
+     * Adegan rapat berjalan mengikuti animasi, bukan kecepatan server:
+     * berkumpul sampai semua duduk, lalu tiap staf melapor bergantian.
+     * Permintaan ke server berjalan paralel; rapat baru dinyatakan selesai
+     * setelah adegan ini dan respons server sama-sama beres.
+     */
+    async function meetingScene() {
+        gatherAtTable({ manager: 'Pimpin rapat', restock: 'Lapor stok kritis', audit: 'Lapor anomali', logistics: 'Siap buat PO' }, true, true);
+        focusOn(MEET.x, MEET.z, true);
+        await waitUntilSeated();
+        setOfficeStatus('is-meeting', 'Rapat Tim Agen Berlangsung', 'Semua staf sudah berkumpul, membahas kondisi gudang...');
+        const reports = [
+            ['restock', 'Stok kritis sudah saya hitung'],
+            ['audit', 'Anomali transaksi saya periksa'],
+            ['logistics', 'PO siap saya buat'],
+            ['manager', 'Usulan kita siapkan untuk ditinjau']
+        ];
+        for (const [role, line] of reports) {
+            team.say(role, line);
+            await sleep(reduceMotion ? 450 : 1150);
+        }
+    }
+
     async function triggerMeeting() {
         if (meetingBusy) return;
         meetingBusy = true;
@@ -409,16 +452,15 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         if (meetingBtn) meetingBtn.disabled = true;
         if (runBtn) runBtn.disabled = true;
 
-        setOfficeStatus('is-meeting', 'Rapat Tim Agen Berlangsung', 'Seluruh staf berkumpul di meja rapat membahas kondisi gudang...');
-        gatherAtTable({ manager: 'Pimpin rapat', restock: 'Lapor stok kritis', audit: 'Lapor anomali', logistics: 'Siap buat PO' }, true, true);
-        focusOn(MEET.x, MEET.z, true);
+        setOfficeStatus('is-meeting', 'Rapat Tim Agen Berlangsung', 'Seluruh staf menuju meja rapat...');
 
         try {
             const csrf = document.getElementById('stoqAiCsrfInput') || (runForm ? runForm.querySelector('input[name^="csrf"]') : null);
             const headers = { 'X-Requested-With': 'XMLHttpRequest' };
             if (csrf && csrf.value) headers['X-CSRF-TOKEN'] = csrf.value;
-            const res = await fetch('/agent/run', { method: 'POST', headers });
-            const body = await res.json().catch(() => ({}));
+            const request = fetch('/agent/run', { method: 'POST', headers })
+                .then(async (res) => ({ res, body: await res.json().catch(() => ({})) }));
+            const [{ res, body }] = await Promise.all([request, meetingScene()]);
             if (body.csrf_hash && csrf) csrf.value = body.csrf_hash;
 
             if (res.ok && body.ok) {
@@ -429,7 +471,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
                 }
                 refreshPanelsWithoutReload();
                 meetingBusy = false;
-                scheduleReset(4500);
+                scheduleReset(3000);
             } else {
                 setOfficeStatus('', 'Rapat Gagal', body.error || 'Gagal menjalankan rapat agen.');
                 team.setMood('manager', 'sad');

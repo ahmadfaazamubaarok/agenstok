@@ -344,5 +344,10 @@ export async function buildStaff(ctx, homes) {
         return o ? Object.values(staff).find((s) => s.root === o) : null;
     }
 
-    return { staff, moveStaff, sendHome, emote, setMood, tick, pick, hasModel: Object.values(models).some(Boolean), sitOffset: SIT_OFFSET };
+    function say(role, text) {
+        const s = staff[role];
+        if (s) setBubble(s, text);
+    }
+
+    return { staff, moveStaff, sendHome, emote, setMood, say, tick, pick, hasModel: Object.values(models).some(Boolean), sitOffset: SIT_OFFSET };
 }
