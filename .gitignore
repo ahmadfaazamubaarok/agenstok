@@ -124,3 +124,8 @@ _modules/*
 
 /results/
 /phpunit.xml
+
+# Uploaded article media (stored on disk, never in DB or git)
+/public/uploads/articles/*
+!/public/uploads/articles/.htaccess
+!/public/uploads/articles/index.html

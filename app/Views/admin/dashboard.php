@@ -13,6 +13,7 @@
         <div class="stoq-dash-hero-actions">
             <a href="/admin/tenants?open=create" class="btn stoq-btn-lime">+ Buat Owner</a>
             <a href="/admin/tenants" class="btn btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">Kelola Owner</a>
+            <a href="/admin/articles" class="btn btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">Artikel &amp; Docs</a>
         </div>
     </div>
     <div class="stoq-dash-hero-art" aria-hidden="true">

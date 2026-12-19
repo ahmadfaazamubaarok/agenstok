@@ -25,7 +25,7 @@
         <a href="#usaha">Usaha</a>
         <a href="#fitur">Fitur</a>
         <a href="#paket">Paket</a>
-        <a href="#blog">Blog</a>
+        <a href="/docs">Dokumentasi</a>
     </nav>
 
     <a href="<?= esc($platformLoginUrl) ?>" class="nav-cta">Masuk</a>
@@ -271,45 +271,71 @@
     <!-- Blog & panduan -->
     <section id="blog" class="section section-blog">
         <div class="landing-container">
-            <h2 class="section-title">Blog &amp; panduan layanan.</h2>
-            <p class="section-sub">Artikel ringkas seputar manajemen inventori multi-gudang, audit ledger, dan kontrol akses tim operasional.</p>
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
+                <div>
+                    <h2 class="section-title" style="margin-bottom:8px;">Dokumentasi &amp; panduan layanan.</h2>
+                    <p class="section-sub" style="margin-bottom:0;">Tutorial lengkap seputar manajemen inventori multi-gudang, audit ledger, dan kontrol akses tim operasional.</p>
+                </div>
+                <a href="/docs" class="blog-read-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">Semua Dokumentasi →</a>
+            </div>
 
             <div class="blog-grid">
-                <article class="blog-card">
-                    <div>
-                        <div class="blog-meta">
-                            <span class="blog-cat">Ledger &amp; Audit</span>
-                            <span>Panduan Inti</span>
+                <?php if (! empty($landingArticles)): ?>
+                    <?php foreach ($landingArticles as $art): ?>
+                        <article class="blog-card">
+                            <div>
+                                <?php if (! empty($art['cover_image'])): ?>
+                                    <a href="/docs/<?= esc($art['slug']) ?>" style="display:block;margin:-24px -24px 18px;overflow:hidden;border-radius:20px 20px 0 0;">
+                                        <img src="<?= esc($art['cover_image']) ?>" alt="<?= esc($art['title']) ?>" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" loading="lazy">
+                                    </a>
+                                <?php endif; ?>
+                                <div class="blog-meta">
+                                    <span class="blog-cat"><?= esc($art['category_name'] ?? 'Panduan') ?></span>
+                                    <span><?= esc((string) ($art['reading_minutes'] ?? 1)) ?> menit baca</span>
+                                </div>
+                                <h3><?= esc($art['title']) ?></h3>
+                                <p><?= esc($art['excerpt'] ?? '') ?></p>
+                            </div>
+                            <a href="/docs/<?= esc($art['slug']) ?>" class="blog-read-btn" style="text-decoration:none;display:inline-block;text-align:center;">Baca Panduan</a>
+                        </article>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <article class="blog-card">
+                        <div>
+                            <div class="blog-meta">
+                                <span class="blog-cat">Ledger &amp; Audit</span>
+                                <span>Panduan Inti</span>
+                            </div>
+                            <h3>Mengapa Transaksi Stok di Agenstok Tidak Bisa Dihapus?</h3>
+                            <p>Mengenal prinsip append-only ledger, penguncian baris FOR UPDATE untuk mencegah stok minus, serta cara mengoreksi salah input lewat Reversal.</p>
                         </div>
-                        <h3>Mengapa Transaksi Stok di Agenstok Tidak Bisa Dihapus?</h3>
-                        <p>Mengenal prinsip append-only ledger, penguncian baris FOR UPDATE untuk mencegah stok minus, serta cara mengoreksi salah input lewat Reversal.</p>
-                    </div>
-                    <button type="button" class="blog-read-btn" data-article="ledger">Baca Panduan</button>
-                </article>
+                        <button type="button" class="blog-read-btn" data-article="ledger">Baca Panduan</button>
+                    </article>
 
-                <article class="blog-card">
-                    <div>
-                        <div class="blog-meta">
-                            <span class="blog-cat">Hak Akses</span>
-                            <span>Operasional</span>
+                    <article class="blog-card">
+                        <div>
+                            <div class="blog-meta">
+                                <span class="blog-cat">Hak Akses</span>
+                                <span>Operasional</span>
+                            </div>
+                            <h3>Membagi Tugas Admin Gudang dengan 6 Izin Granular</h3>
+                            <p>Cara membatasi staf gudang agar hanya melihat lokasi tugasnya dan menjalankan aksi spesifik seperti stok masuk, keluar, atau opname.</p>
                         </div>
-                        <h3>Membagi Tugas Admin Gudang dengan 6 Izin Granular</h3>
-                        <p>Cara membatasi staf gudang agar hanya melihat lokasi tugasnya dan menjalankan aksi spesifik seperti stok masuk, keluar, atau opname.</p>
-                    </div>
-                    <button type="button" class="blog-read-btn" data-article="akses">Baca Panduan</button>
-                </article>
+                        <button type="button" class="blog-read-btn" data-article="akses">Baca Panduan</button>
+                    </article>
 
-                <article class="blog-card">
-                    <div>
-                        <div class="blog-meta">
-                            <span class="blog-cat">Laporan</span>
-                            <span>Analitik CSV</span>
+                    <article class="blog-card">
+                        <div>
+                            <div class="blog-meta">
+                                <span class="blog-cat">Laporan</span>
+                                <span>Analitik CSV</span>
+                            </div>
+                            <h3>4 Laporan Wajib &amp; Membaca Kartu Stok dari Ledger</h3>
+                            <p>Panduan memantau saldo awal, mutasi masuk-keluar, produk menipis, hingga mengunduh rekap CSV yang aman dibuka di spreadsheet.</p>
                         </div>
-                        <h3>4 Laporan Wajib &amp; Membaca Kartu Stok dari Ledger</h3>
-                        <p>Panduan memantau saldo awal, mutasi masuk-keluar, produk menipis, hingga mengunduh rekap CSV yang aman dibuka di spreadsheet.</p>
-                    </div>
-                    <button type="button" class="blog-read-btn" data-article="laporan">Baca Panduan</button>
-                </article>
+                        <button type="button" class="blog-read-btn" data-article="laporan">Baca Panduan</button>
+                    </article>
+                <?php endif; ?>
             </div>
         </div>
     </section>
@@ -353,9 +379,9 @@
             <div>
                 <h3 class="footer-heading">Informasi</h3>
                 <ul class="footer-links">
-                    <li><a href="#blog">Blog &amp; Panduan</a></li>
+                    <li><a href="/docs">Dokumentasi &amp; Tutorial</a></li>
                     <li><a href="#subdomain">Subdomain Bisnis</a></li>
-                    <li><a href="#blog">Ledger &amp; Audit</a></li>
+                    <li><a href="#blog">Panduan Layanan</a></li>
                 </ul>
             </div>
         </div>

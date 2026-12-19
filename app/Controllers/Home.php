@@ -3,9 +3,11 @@
 namespace App\Controllers;
 
 use App\Enums\UserRole;
+use App\Libraries\ArticleService;
 use App\Libraries\TenantContext;
 use CodeIgniter\HTTP\RedirectResponse;
 use Config\Tenant as TenantConfig;
+use Throwable;
 
 class Home extends BaseController
 {
@@ -18,10 +20,19 @@ class Home extends BaseController
             $scheme    = $uri->getScheme() ?: 'http';
             $portPart  = ($port !== null && $port !== 80 && $port !== 443) ? ':' . $port : '';
 
+            $landingArticles = [];
+            try {
+                $landingArticles = (new ArticleService())->getLandingArticles(3);
+            } catch (Throwable $e) {
+                // Fallback aman bila migrasi artikel belum dijalankan
+                $landingArticles = [];
+            }
+
             return view('landing/index', [
                 'platformLoginUrl' => $scheme . '://' . $tenantCfg->appHost . $portPart . '/login',
                 'baseDomain'       => $tenantCfg->baseDomain,
                 'portPart'         => $portPart,
+                'landingArticles'  => $landingArticles,
             ]);
         }
 

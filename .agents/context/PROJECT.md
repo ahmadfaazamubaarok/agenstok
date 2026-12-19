@@ -1,11 +1,11 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-10 | Commit: `5e1fbce` + rebranding Agenstok & AI Agent (cek & olah data via konfirmasi)
+> Last updated: 2026-12-19 | Commit: `e59aa12` + Fitur manajemen artikel & `/docs`, pindah deploy ke VPS
 
 ## Ringkasan
 Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
 
-**Status produksi:** live di Hostinger Shared Hosting (Premium) pada domain `bakekok.web.id` (didaftarkan di IDwebhost, nameserver diarahkan ke Hostinger), dengan Super Admin di `app.bakekok.web.id` dan tenant di `<subdomain>.bakekok.web.id` (mis. `bisa.bakekok.web.id` = PT Bisa / owner Arman). Struktur deploy: `~/domains/bakekok.web.id/public_html/` (document root, isi `public/`) sejajar dengan `~/domains/bakekok.web.id/stoq/` (inti proyek: `app/`, `vendor/`, `writable/`, `.env`, `spark`).
+**Status produksi:** berpindah dari Hostinger Shared Hosting ke **VPS** (detail provider, OS, web server, path deploy, dan status wildcard subdomain/SSL `(belum diverifikasi)`). Domain sebelumnya `bakekok.web.id` (Super Admin `app.bakekok.web.id`, tenant `<subdomain>.bakekok.web.id`, mis. `bisa.bakekok.web.id`).
 
 ## Tech stack
 - Bahasa/Framework: PHP 8.3.37 (Apache), CodeIgniter v4.7.6 (`codeigniter4/appstarter`)
@@ -36,11 +36,9 @@ docker compose exec app php vendor/bin/phpunit
   - Tenant (nantinya): `http://<subdomain>.localhost:5000` (mis. `http://budi.localhost:5000`)
   - Default CI4 saat ini: `http://localhost:5000`
 - Akses dari HP saat development: `adb reverse tcp:5000 tcp:5000` (Android, USB debugging) lalu buka `*.localhost:5000` di Chrome HP; alternatif LAN: `tenant.baseDomain = '<ip-lan>.nip.io'`.
-- Deploy produksi (Hostinger Shared Hosting):
-  1. Upload `public/*` ke `public_html/`, sisa proyek ke `stoq/` (sejajar `public_html/`).
-  2. Ubah `public_html/index.php` → `require FCPATH . '../stoq/app/Config/Paths.php';`.
-  3. Di hPanel: tiap subdomain (`app`, tiap tenant) wajib dibuat manual dengan Custom Folder = `public_html` (Shared Hosting tidak mendukung wildcard subdomain/SSL otomatis).
-  4. SSH ke `stoq/` lalu `php spark migrate` (+ `php spark db:seed SuperAdminSeeder` pada instalasi baru).
+- Deploy produksi (VPS — detail stack & path `(belum diverifikasi)`):
+  - Sebelumnya di Hostinger Shared Hosting (`public_html/` + `stoq/` sejajar, subdomain manual via hPanel).
+  - Setelah migrasi ke VPS: jalankan `php spark migrate` (+ `php spark db:seed ArticleSeeder` untuk konten dokumentasi awal), pastikan folder `public/uploads/articles/` writable oleh web server, dan aktifkan ekstensi PHP `gd` (dengan dukungan WebP) bila ingin kompresi gambar artikel otomatis.
 
 ## Struktur folder
 - `app/` - Kode aplikasi CodeIgniter 4 (Controllers, Models, Filters, Libraries/Services, Views, Config, Language, Database/Migrations)
@@ -92,6 +90,7 @@ docker compose exec app php vendor/bin/phpunit
 - `database.default.port` - Port MySQL (`3306`)
 
 ## Keputusan penting
+- [2026-12-19] **Pindah deploy ke VPS** (menggantikan keputusan 2026-12-04 Hostinger Shared Hosting Premium). Detail provider/web server/SSL wildcard masih `(belum diverifikasi)`.
 - [2026-12-10] Nama produk diganti **Agenstok** (dari Stokpedia). Seluruh teks yang tampil ke pengguna (landing, login, sidebar, manifest/PWA, offline page, laporan, label, README, PRD) dan aset ikon `logo-stokpedia(.white).svg` → `logo-agenstok(.white).svg` diganti; identifier internal `stoq-*` tetap dipertahankan.
 - [2026-12-05] Nama produk diganti **Stokpedia** (dari STOQ). Semua teks yang tampil ke pengguna (landing, login, sidebar, manifest/PWA, offline page, laporan, label) dan aset logo ikon diganti. Wordmark landing yang sebelumnya SVG gambar huruf "STOQ" diganti ikon kubus + span teks `Stokpedia` agar mengikuti font halaman. **Identifier internal dipertahankan** (`stoq-*` di CSS, `stoq.js`, `window.stoqToast`/`stoqDrawer`, key `stoq_theme`, kelas PHP, nama container Docker `stoq-app`, DB `stoq`) karena tidak terlihat pengguna dan rename-nya berisiko merusak styling/JS tanpa manfaat.
 - [2026-12-02] Environment menggunakan Docker Desktop (`compose.yaml` + `Dockerfile`: PHP 8.3-apache di port `5000:80` & MySQL 8.4 di port `3306:3306`) karena PHP host adalah 7.4.33 sedangkan CI4 v4.7.6 membutuhkan PHP >= 8.1.
@@ -99,7 +98,7 @@ docker compose exec app php vendor/bin/phpunit
 - [2026-12-02] Project CodeIgniter 4 (`codeigniter4/appstarter` v4.7.6) diinisialisasi baru karena repo awal belum memiliki codebase CI4 (berbeda dari asumsi header `PRD.md`).
 - [2026-12-03] Harga jual per transaksi disimpan di `stock_transaction_items.unit_price` (bukan hanya dari master produk) agar harga jual saat itu tetap akurat pada Kartu Stok & laba/rugi meski master berubah.
 - [2026-12-04] Login dipusatkan di `app.*` untuk semua role dengan token handoff sekali pakai ke subdomain tenant, karena pengguna sering tidak tahu subdomain bisnisnya.
-- [2026-12-04] Tetap memakai **Hostinger Shared Hosting Premium** (bukan VPS) dengan konsekuensi subdomain & SSL ditambahkan manual di hPanel tiap ada tenant baru; wildcard subdomain/SSL dianggap tidak tersedia di paket ini.
+- [2026-12-04] ~~Tetap memakai Hostinger Shared Hosting Premium~~ *(digantikan 2026-12-19: pindah ke VPS)*.
 - [2026-12-04] Tidak ada hard delete demi integritas ledger stok, audit log, dan Kartu Stok.
 - [2026-12-04] Tema UI mendukung mode gelap/terang via `data-theme` di `<html>` + `localStorage` (`stoq_theme`), bukan dua stylesheet terpisah.
 - [2026-12-04] Audit keamanan/efisiensi: semua temuan diperbaiki **kecuali** kebijakan panjang/kompleksitas password (user menilai aturan min. 8 karakter sudah cukup).
@@ -113,7 +112,7 @@ docker compose exec app php vendor/bin/phpunit
 - [x] Deploy produksi Hostinger (`bakekok.web.id`) + import data dummy PT Bisa berjalan.
 - [x] Audit keamanan & performa + perbaikan (kecuali kebijakan password).
 - [x] Commit pekerjaan sejak `d467d11` (2026-12-05) + push ke `origin/main`. Suite PHPUnit: **34 tests, 255 assertions — OK**.
-- [ ] (Opsional) Migrasi ke VPS/Cloudflare wildcard DNS agar subdomain tenant otomatis.
+- [x] Pindah target deploy ke VPS (2026-12-19); detail setup VPS (web server, wildcard DNS/SSL, path deploy, GD/WebP) belum dicatat.
 
 ## Masalah diketahui / TODO
 - Host PHP lokal 7.4.33 dan Docker daemon kadang tidak aktif → PHPUnit hanya bisa dijalankan di container `stoq-app`.
@@ -125,6 +124,8 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-19 - **Catat migrasi deploy ke VPS**: perbarui status produksi, catatan deploy (migrasi, seeder artikel, izin `public/uploads/articles/`, ekstensi `gd`), dan ganti keputusan Hostinger Shared Hosting menjadi VPS di `PROJECT.md`.
+- 2026-12-19 - **Manajemen Artikel & Dokumentasi Publik (`/docs`)**: tambah migrasi `2026-12-19-000024_CreateArticlesTables` (`article_categories`, `articles`), `ArticleSeeder` (4 kategori + 4 panduan awal), `ArticleCategoryModel`, `ArticleModel`, `ArticleImageService` (upload gambar ke `public/uploads/articles/YYYY/MM/` dengan `.htaccess` anti-PHP, auto-optimasi WebP maks 1600px bila GD tersedia, tolak `data:image/*;base64` agar DB tetap ringan), `ArticleRenderer` (Markdown → HTML aman + auto TOC & estimasi waktu baca), `ArticleService`, `Admin\ArticleController` (`/admin/articles`, `/admin/article-categories`), `DocsController` (`/docs`, `/docs/category/{slug}`, `/docs/{slug}` layout 3 kolom + scroll-spy TOC), `public/assets/css/docs.css`, menu sidebar Super Admin, dan integrasi 3 artikel terbit di `#blog` landing page.
 - 2026-12-10 - **Lengkapi Seluruh Tool Olah Data AI & Auto-Retry**: tambah `prepare_update_product`, `prepare_create/update_warehouse`, `prepare_create/update_category`, `prepare_create/update_unit`, `prepare_archive_restore_entity`, dan `prepare_reverse_transaction` di `AiToolRegistry` + `AiActionService`, serta auto-retry (maks 2x pada status 429/503) di `GeminiAgentService`.
 - 2026-12-10 - **Riwayat Chat AI Persisten (DB)**: tambah migrasi `2026-12-10-000019_CreateAiChatTables` (`ai_chat_sessions`, `ai_chat_messages`), `AiChatHistoryService`, endpoint `/api/ai/sessions` (list, create, show, delete) di `AiAgentController` & `Routes.php`, serta toolbar `+ Sesi Baru` / `Riwayat` / hapus sesi di `layouts/app.php` + `stoq.js` + `stoq.css`.
 - 2026-12-10 - **AI Agentic Olah Data (Human-in-the-Loop)**: tambah `AiActionService` (draft cache 5 menit + token sekali pakai), tool `prepare_stock_transaction` / `prepare_update_min_stock` / `prepare_create_product` / `list_categories_and_units` di `AiToolRegistry`, endpoint `POST /api/ai/confirm` di `AiAgentController`, kartu konfirmasi di `stoq.js` + `stoq.css`, formatter Markdown aman di chat UI, serta default model `gemini-3.5-flash-lite` dan normalisasi `functionCall.args` (`{}`).

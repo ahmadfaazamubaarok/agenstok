@@ -5,6 +5,11 @@ use CodeIgniter\Router\RouteCollection;
 /** @var RouteCollection $routes */
 $routes->get('/', 'Home::index');
 
+// Public Documentation & Tutorials
+$routes->get('/docs', 'DocsController::index');
+$routes->get('/docs/category/(:segment)', 'DocsController::category/$1');
+$routes->get('/docs/(:segment)', 'DocsController::show/$1');
+
 $routes->get('/login', 'AuthController::loginForm');
 $routes->post('/login', 'AuthController::login');
 $routes->post('/logout', 'AuthController::logout');
@@ -32,6 +37,21 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('tenants/(:segment)/reset-owner-password', 'Admin\TenantController::resetOwnerPassword/$1');
         $routes->post('tenants/(:segment)/impersonate', 'Admin\TenantController::impersonate/$1');
         $routes->get('activity-logs', 'Admin\ActivityLogController::index');
+
+        // Article & Documentation CMS (Super Admin)
+        $routes->get('articles', 'Admin\ArticleController::index');
+        $routes->get('articles/new', 'Admin\ArticleController::new');
+        $routes->post('articles', 'Admin\ArticleController::create');
+        $routes->post('articles/upload-image', 'Admin\ArticleController::uploadImage');
+        $routes->post('articles/preview', 'Admin\ArticleController::preview');
+        $routes->get('articles/(:segment)/edit', 'Admin\ArticleController::edit/$1');
+        $routes->post('articles/(:segment)', 'Admin\ArticleController::update/$1');
+        $routes->post('articles/(:segment)/status', 'Admin\ArticleController::updateStatus/$1');
+
+        $routes->get('article-categories', 'Admin\ArticleController::categories');
+        $routes->post('article-categories', 'Admin\ArticleController::createCategory');
+        $routes->post('article-categories/(:segment)', 'Admin\ArticleController::updateCategory/$1');
+        $routes->post('article-categories/(:segment)/toggle', 'Admin\ArticleController::toggleCategory/$1');
     });
 
     $routes->get('/dashboard', 'DashboardController::index', ['filter' => 'role:owner,warehouse_admin']);
