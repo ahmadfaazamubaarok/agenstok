@@ -32,7 +32,7 @@
 
     <form class="stoq-ai-form" id="stoqAiForm" action="/api/ai/chat" method="post">
         <input type="hidden" name="<?= esc(csrf_token()) ?>" value="<?= esc(csrf_hash()) ?>" id="stoqAiCsrfInput">
-        <input type="text" class="form-input stoq-ai-input" id="stoqAiInput" placeholder="Perintah ke Manajer Agen (mis. tambah stok 10 pcs ke Gudang Utama)..." autocomplete="off" required>
+        <textarea class="form-input stoq-ai-input" id="stoqAiInput" rows="1" maxlength="4000" placeholder="Ketik perintah..." autocomplete="off" required aria-label="Pesan untuk Asisten AI"></textarea>
         <button type="submit" class="btn btn-primary stoq-ai-send" id="stoqAiSendBtn">Kirim</button>
     </form>
 </aside>

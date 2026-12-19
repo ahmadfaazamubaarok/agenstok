@@ -791,6 +791,22 @@
 
         if (!form || !input || !messagesEl) return;
 
+        // Kolom chat tumbuh mengikuti isi (maks. sekitar 5 baris, lalu scroll),
+        // supaya perintah panjang tetap terbaca utuh, tidak bergeser ke samping.
+        function autoGrowInput() {
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 148) + 'px';
+        }
+        input.addEventListener('input', autoGrowInput);
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                e.preventDefault();
+                if (form.requestSubmit) form.requestSubmit();
+                else form.dispatchEvent(new Event('submit', { cancelable: true }));
+            }
+        });
+        autoGrowInput();
+
         function emitAiEvent(detail) {
             window.dispatchEvent(new CustomEvent('agenstok:ai-event', { detail: detail }));
         }
@@ -1716,6 +1732,7 @@
             }
             await ensureChatInitialized();
             input.value = prompt;
+            autoGrowInput();
             if (busy) {
                 input.focus();
                 notify('Agen masih menjawab pertanyaan sebelumnya. Pertanyaan sudah diisi, kirim setelah selesai.', 'warning');
@@ -1751,6 +1768,7 @@
 
             busy = true;
             input.value = '';
+            autoGrowInput();
             if (sendBtn) sendBtn.setAttribute('disabled', 'disabled');
 
             appendMsg(text, 'user');
@@ -1952,3 +1970,193 @@
     });
     refresh();
 })();
+
+/* Dropdown custom se-tema: select asli tetap di DOM (form, name, value),
+   tombol + menu ini yang dilihat dan dioperasikan pengguna. */
+(function () {
+    var openWrap = null;
+
+    function close(wrap) {
+        if (!wrap) return;
+        wrap.classList.remove('is-open', 'is-up');
+        var btn = wrap.querySelector('.stoq-select-btn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (openWrap === wrap) openWrap = null;
+    }
+
+    function enhance(select) {
+        if (select.dataset.stoqSelect || select.multiple || select.size > 1) return;
+        select.dataset.stoqSelect = '1';
+
+        var wrap = document.createElement('div');
+        wrap.className = 'stoq-select';
+        if (select.getAttribute('style')) {
+            wrap.setAttribute('style', select.getAttribute('style'));
+            select.removeAttribute('style');
+        }
+        select.parentNode.insertBefore(wrap, select);
+        wrap.appendChild(select);
+        select.classList.add('stoq-select-native');
+        select.setAttribute('aria-hidden', 'true');
+        select.tabIndex = -1;
+        var wasRequired = select.required;
+        if (wasRequired) select.removeAttribute('required');
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'stoq-select-btn';
+        btn.setAttribute('aria-haspopup', 'listbox');
+        btn.setAttribute('aria-expanded', 'false');
+        var label = select.id ? document.querySelector('label[for="' + select.id + '"]') : null;
+        var name = select.getAttribute('aria-label') || select.title || (label ? label.textContent.trim() : '');
+        if (name) btn.setAttribute('aria-label', name);
+        var valueSpan = document.createElement('span');
+        valueSpan.className = 'stoq-select-value';
+        btn.appendChild(valueSpan);
+        wrap.appendChild(btn);
+        if (label) {
+            label.addEventListener('click', function (e) { e.preventDefault(); btn.focus(); });
+        }
+
+        var menu = document.createElement('div');
+        menu.className = 'stoq-select-menu';
+        menu.setAttribute('role', 'listbox');
+        if (name) menu.setAttribute('aria-label', name);
+        wrap.appendChild(menu);
+
+        var activeIndex = -1;
+        var typeBuffer = '';
+        var typeTimer = null;
+
+        function options() { return Array.prototype.slice.call(select.options); }
+
+        function sync() {
+            var opt = select.options[select.selectedIndex];
+            valueSpan.textContent = opt ? opt.textContent.trim() : '';
+            btn.classList.toggle('is-placeholder', !opt || opt.value === '');
+            btn.disabled = select.disabled;
+            Array.prototype.forEach.call(menu.children, function (el, i) {
+                el.classList.toggle('is-selected', i === select.selectedIndex);
+                el.setAttribute('aria-selected', i === select.selectedIndex ? 'true' : 'false');
+            });
+        }
+
+        function build() {
+            menu.innerHTML = '';
+            options().forEach(function (opt, i) {
+                var el = document.createElement('div');
+                el.className = 'stoq-select-option' + (opt.disabled ? ' is-disabled' : '');
+                el.setAttribute('role', 'option');
+                el.textContent = opt.textContent.trim();
+                el.addEventListener('mouseenter', function () { setActive(i); });
+                el.addEventListener('click', function () {
+                    if (opt.disabled) return;
+                    choose(i);
+                    btn.focus();
+                });
+                menu.appendChild(el);
+            });
+            sync();
+        }
+
+        function setActive(i) {
+            var opts = options();
+            if (i < 0 || i >= opts.length) return;
+            activeIndex = i;
+            Array.prototype.forEach.call(menu.children, function (el, j) {
+                el.classList.toggle('is-active', j === i);
+            });
+            if (menu.children[i]) menu.children[i].scrollIntoView({ block: 'nearest' });
+        }
+
+        function move(delta) {
+            var opts = options();
+            var i = activeIndex;
+            for (var step = 0; step < opts.length; step++) {
+                i = (i + delta + opts.length) % opts.length;
+                if (!opts[i].disabled) break;
+            }
+            setActive(i);
+        }
+
+        function choose(i) {
+            if (select.selectedIndex !== i) {
+                select.selectedIndex = i;
+                select.dispatchEvent(new Event('input', { bubbles: true }));
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            sync();
+            close(wrap);
+        }
+
+        function open() {
+            if (select.disabled) return;
+            if (openWrap && openWrap !== wrap) close(openWrap);
+            build();
+            wrap.classList.add('is-open');
+            btn.setAttribute('aria-expanded', 'true');
+            openWrap = wrap;
+            var rect = wrap.getBoundingClientRect();
+            var menuHeight = Math.min(menu.scrollHeight, 264);
+            wrap.classList.toggle('is-up', rect.bottom + menuHeight + 12 > window.innerHeight && rect.top > menuHeight);
+            setActive(select.selectedIndex >= 0 ? select.selectedIndex : 0);
+        }
+
+        btn.addEventListener('click', function () {
+            if (wrap.classList.contains('is-open')) close(wrap); else open();
+        });
+
+        btn.addEventListener('keydown', function (e) {
+            var isOpen = wrap.classList.contains('is-open');
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!isOpen) open(); else move(e.key === 'ArrowDown' ? 1 : -1);
+            } else if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (isOpen && activeIndex >= 0) choose(activeIndex); else open();
+            } else if (e.key === 'Escape' && isOpen) {
+                e.preventDefault();
+                close(wrap);
+            } else if (e.key === 'Home' && isOpen) {
+                e.preventDefault(); setActive(0);
+            } else if (e.key === 'End' && isOpen) {
+                e.preventDefault(); setActive(options().length - 1);
+            } else if (e.key === 'Tab') {
+                close(wrap);
+            } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                typeBuffer += e.key.toLowerCase();
+                clearTimeout(typeTimer);
+                typeTimer = setTimeout(function () { typeBuffer = ''; }, 600);
+                var opts = options();
+                for (var i = 0; i < opts.length; i++) {
+                    if (!opts[i].disabled && opts[i].textContent.trim().toLowerCase().indexOf(typeBuffer) === 0) {
+                        if (!isOpen) open();
+                        setActive(i);
+                        break;
+                    }
+                }
+            }
+        });
+
+        select.addEventListener('change', sync);
+        new MutationObserver(build).observe(select, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+
+        if (wasRequired && select.form) {
+            select.form.addEventListener('submit', function (e) {
+                if (select.value === '') {
+                    e.preventDefault();
+                    btn.focus();
+                    open();
+                }
+            });
+        }
+
+        build();
+    }
+
+    document.querySelectorAll('select').forEach(enhance);
+    document.addEventListener('click', function (e) {
+        if (openWrap && !openWrap.contains(e.target)) close(openWrap);
+    });
+})();
+

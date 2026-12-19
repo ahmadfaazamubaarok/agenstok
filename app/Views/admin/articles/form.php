@@ -49,10 +49,13 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
     margin: 0 3px;
 }
 .art-tool-select {
-    padding: 5px 8px;
-    border-radius: 8px;
+    min-height: 32px;
+    padding: 5px 28px 5px 10px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--color-hairline-cool);
-    background: var(--color-surface-light);
+    background-color: var(--color-surface-light);
+    background-position: right 8px center;
+    background-size: 14px;
     color: var(--color-ink);
     font-size: 13px;
     font-weight: 500;

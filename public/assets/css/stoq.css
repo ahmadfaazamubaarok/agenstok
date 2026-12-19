@@ -60,6 +60,9 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
   --radius-full: 9999px;
+
+  /* Chevron dropdown (stroke ink-muted, diganti terang di dark mode) */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a546b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 *, *::before, *::after {
@@ -191,6 +194,219 @@ a {
 .form-input:focus {
   border-color: var(--color-ink-deep);
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.08), 0 0 0 3px var(--color-ring-focus);
+}
+
+/* Dropdown: satu bahasa visual untuk semua select.
+   Radius 10px mengikuti menu picker produk, bukan kotak bawaan browser. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: var(--space-sm) 40px var(--space-sm) var(--space-md);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink-deep);
+  background-color: var(--color-surface-light);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  border: 1px solid var(--color-hairline-cool);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgba(21, 15, 35, 0.04);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+select:hover:not(:disabled) {
+  border-color: var(--color-accent-violet-mid);
+  background-color: var(--color-surface-subtle);
+}
+
+select:focus {
+  border-color: var(--color-ink-deep);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.08), 0 0 0 3px var(--color-ring-focus);
+  outline: none;
+}
+
+select:disabled {
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface-subtle);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+select option {
+  background-color: var(--color-surface-light);
+  color: var(--color-ink-deep);
+  font-weight: 400;
+}
+
+/* Select di dalam form mengikuti ukuran input, sudutnya saja yang lebih lunak */
+select.form-input {
+  padding-right: 40px;
+  border-radius: var(--radius-lg);
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  select { transition: none; }
+}
+
+/* Dropdown custom: daftar pilihan se-tema, select asli tetap di DOM untuk form */
+.stoq-select {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.stoq-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.stoq-select-btn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-sm) 40px var(--space-sm) var(--space-md);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--color-ink-deep);
+  background-color: var(--color-surface-light);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  border: 1px solid var(--color-hairline-cool);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgba(21, 15, 35, 0.04);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.stoq-select-btn:hover:not(:disabled) {
+  border-color: var(--color-accent-violet-mid);
+  background-color: var(--color-surface-subtle);
+}
+.stoq-select-btn:focus-visible,
+.stoq-select.is-open .stoq-select-btn {
+  border-color: var(--color-ink-deep);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.08), 0 0 0 3px var(--color-ring-focus);
+  outline: none;
+}
+.stoq-select-btn:disabled {
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface-subtle);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+.stoq-select-btn.is-placeholder .stoq-select-value { color: var(--color-ink-muted); }
+.stoq-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stoq-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 1300;
+  max-height: 264px;
+  overflow-y: auto;
+  padding: 6px;
+  background-color: var(--color-surface-light);
+  border: 1px solid var(--color-hairline-cloud);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 18px 40px rgba(21, 15, 35, 0.16), 0 2px 8px rgba(21, 15, 35, 0.08);
+  display: none;
+}
+.stoq-select.is-open .stoq-select-menu {
+  display: block;
+  animation: stoqSelectIn 140ms ease;
+  transform-origin: top center;
+}
+.stoq-select.is-up .stoq-select-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom center;
+}
+@keyframes stoqSelectIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.stoq-select-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-ink-deep);
+  cursor: pointer;
+}
+.stoq-select-option.is-active { background-color: var(--color-surface-subtle); }
+.stoq-select-option.is-selected {
+  background-color: rgba(194, 239, 78, 0.22);
+  font-weight: 600;
+}
+.stoq-select-option.is-selected::after {
+  content: "\2713";
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--color-accent-violet-deep);
+}
+:root[data-theme="dark"] .stoq-select-option.is-selected::after { color: var(--color-accent-lime); }
+.stoq-select-option.is-disabled {
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+/* Konteks khusus mengikuti aturan select aslinya */
+.filter-bar .stoq-select { width: auto; min-width: 220px; }
+.stoq-sup-filter .stoq-select { flex: 0 0 160px; width: auto; }
+.stoq-po-supplier-pick .stoq-select { min-width: 220px; }
+.stoq-inv-search .stoq-select { flex: 1; min-width: 0; width: auto; }
+.stoq-inv-search .stoq-select-btn {
+  min-height: 40px;
+  padding: 4px 30px 4px 4px;
+  background-color: transparent;
+  background-position: right 6px center;
+  border: none;
+  border-radius: var(--radius-full);
+  box-shadow: none;
+}
+.stoq-inv-search .stoq-select-btn:hover:not(:disabled) { background-color: var(--color-surface-subtle); }
+.stoq-per-page-form .stoq-select { width: auto; }
+.stoq-per-page-form .stoq-select-btn {
+  min-height: 36px;
+  padding: 4px 34px 4px 12px;
+  background-position: right 10px center;
+}
+.art-toolbar .stoq-select { width: auto; }
+.art-toolbar .stoq-select-btn {
+  min-height: 32px;
+  padding: 5px 28px 5px 10px;
+  font-size: 13px;
+  border-radius: var(--radius-md);
+  background-position: right 8px center;
+  background-size: 14px;
+}
+@media (max-width: 767px) {
+  .filter-bar .stoq-select { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stoq-select-btn { transition: none; }
+  .stoq-select.is-open .stoq-select-menu { animation: none; }
 }
 
 .form-hint {
@@ -2403,10 +2619,10 @@ input:focus-visible {
     right: 0;
     max-height: 220px;
     overflow-y: auto;
-    background: #ffffff;
-    border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 10px;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+    background: var(--color-surface-light);
+    border: 1px solid var(--color-hairline-cloud);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 14px 32px rgba(21, 15, 35, 0.14);
     z-index: 60;
     display: none;
 }
@@ -2433,7 +2649,7 @@ input:focus-visible {
 }
 .stoq-prod-picker-option:hover,
 .stoq-prod-picker-option.is-selected {
-    background: #f1f5f9;
+    background: var(--color-surface-subtle);
 }
 .stoq-prod-picker-empty {
     padding: 10px 12px;
@@ -2607,7 +2823,8 @@ input:focus-visible {
     width: auto !important;
     min-width: 72px;
     min-height: 36px;
-    padding: 4px 10px;
+    padding: 4px 34px 4px 12px;
+    background-position: right 10px center;
 }
 
 
@@ -2816,11 +3033,20 @@ input:focus-visible {
     min-width: 0;
     border: none;
     outline: none;
-    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
     font-size: 14px;
     color: #150F23;
     font-family: inherit;
     cursor: pointer;
+}
+.stoq-inv-search select {
+    padding: 4px 30px 4px 4px;
+    background-position: right 6px center;
+    border-radius: var(--radius-full);
+}
+.stoq-inv-search select:hover:not(:disabled) {
+    background-color: var(--color-surface-subtle);
 }
 .stoq-inv-search input {
     cursor: text;
@@ -2965,6 +3191,7 @@ input:focus-visible {
     --color-ink: #f1eff7;
     --color-ink-deep: #f8fafc;
     --color-ink-muted: #a8a0bd;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a8a0bd' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --color-danger-bg: rgba(239, 68, 68, 0.16);
     --color-danger-border: rgba(248, 113, 113, 0.35);
     --color-danger-text: #fca5a5;
@@ -3433,10 +3660,19 @@ input:focus-visible {
 .stoq-ai-form {
     display: flex;
     gap: 8px;
-    align-items: center;
+    align-items: flex-end;
 }
 .stoq-ai-input {
     flex: 1;
+    resize: none;
+    overflow-y: auto;
+    max-height: 148px;
+    line-height: 1.45;
+    border-radius: var(--radius-lg);
+    scrollbar-width: thin;
+}
+.stoq-ai-send {
+    flex: none;
 }
 .stoq-ai-trace {
     align-self: stretch;
