@@ -472,7 +472,23 @@ body.docs-body {
 .docs-callout--tip { border-left-color: #65a30d; background: #f4fce3; }
 .docs-callout--warn { border-left-color: #d97706; background: #fffbeb; }
 .docs-figure {
-    margin: 22px 0;
+    margin: 22px auto;
+    max-width: 100%;
+}
+.docs-figure--left {
+    margin-left: 0;
+    margin-right: auto;
+}
+.docs-figure--center {
+    margin-left: auto;
+    margin-right: auto;
+}
+.docs-figure--right {
+    margin-left: auto;
+    margin-right: 0;
+}
+.docs-figure img {
+    width: 100%;
 }
 .docs-figure img, .docs-inline-img {
     max-width: 100%;
@@ -480,6 +496,9 @@ body.docs-body {
     border-radius: 14px;
     border: 1px solid var(--docs-border);
     display: block;
+}
+@media (max-width: 640px) {
+    .docs-figure { width: 100% !important; }
 }
 .docs-figure figcaption {
     font-size: 0.82rem;

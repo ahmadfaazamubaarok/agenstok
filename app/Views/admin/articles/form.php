@@ -128,6 +128,14 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
     border-left-color: #65a30d;
     background: rgba(194, 239, 78, 0.18);
 }
+.art-wysiwyg blockquote.docs-callout--info {
+    border-left-color: var(--color-accent-violet);
+    background: rgba(106, 95, 193, 0.12);
+}
+.art-wysiwyg blockquote.docs-callout--warn {
+    border-left-color: #d97706;
+    background: rgba(245, 158, 11, 0.14);
+}
 .art-wysiwyg pre {
     background: #150f23;
     color: #f4f4f6;
@@ -162,8 +170,14 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
     outline-offset: 2px;
 }
 .art-wysiwyg figure {
-    margin: 18px 0;
+    margin: 18px auto;
+    max-width: 100%;
+    position: relative;
 }
+.art-wysiwyg figure.docs-figure--left { margin-left: 0; margin-right: auto; }
+.art-wysiwyg figure.docs-figure--center { margin-left: auto; margin-right: auto; }
+.art-wysiwyg figure.docs-figure--right { margin-left: auto; margin-right: 0; }
+.art-wysiwyg figure img { width: 100%; margin: 0; }
 .art-wysiwyg figcaption {
     font-size: 13px;
     color: var(--color-ink-muted);
@@ -192,7 +206,8 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
 .art-img-bar {
     display: none;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
     padding: 8px 12px;
     background: #150f23;
     color: #ffffff;
@@ -200,19 +215,143 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
     border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 .art-img-bar.is-visible { display: flex; }
+.art-img-bar-sep {
+    width: 1px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.2);
+    margin: 0 2px;
+}
 .art-img-bar button {
-    padding: 4px 10px;
+    padding: 4px 9px;
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     background: transparent;
     color: #fff;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
+}
+.art-img-bar button:hover { background: rgba(255, 255, 255, 0.12); }
+.art-img-bar button.is-active {
+    background: #c2ef4e;
+    border-color: #c2ef4e;
+    color: #150f23;
+    font-weight: 700;
 }
 .art-img-bar button.is-danger {
     background: #991b1b;
     border-color: #991b1b;
+    margin-left: auto;
 }
+.art-img-size-badge {
+    font-family: var(--font-code);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(194, 239, 78, 0.18);
+    color: #c2ef4e;
+}
+
+/* Drag resize overlay (Notion-style handles) */
+.art-resize-overlay {
+    display: none;
+    position: absolute;
+    pointer-events: none;
+    border: 2px solid var(--color-accent-violet);
+    border-radius: 12px;
+    z-index: 8;
+}
+.art-resize-overlay.is-visible { display: block; }
+.art-resize-handle {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 10px;
+    height: 46px;
+    max-height: 60%;
+    border-radius: 999px;
+    background: #150f23;
+    border: 2px solid #c2ef4e;
+    cursor: ew-resize;
+    pointer-events: auto;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+.art-resize-handle--left { left: -6px; }
+.art-resize-handle--right { right: -6px; }
+.art-resize-tip {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #150f23;
+    color: #c2ef4e;
+    font-family: var(--font-code);
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+/* Notion-style Slash Menu */
+.art-slash-menu {
+    display: none;
+    position: fixed;
+    z-index: 60;
+    width: 268px;
+    max-height: 320px;
+    overflow-y: auto;
+    background: var(--color-surface-light);
+    border: 1px solid var(--color-hairline-cool);
+    border-radius: 14px;
+    box-shadow: 0 18px 42px rgba(21, 15, 35, 0.18);
+    padding: 6px;
+}
+.art-slash-menu.is-open { display: block; }
+.art-slash-header {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-muted);
+    padding: 6px 10px 4px;
+}
+.art-slash-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+}
+.art-slash-item:hover, .art-slash-item.is-active {
+    background: var(--color-surface-subtle);
+}
+.art-slash-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--color-surface-subtle);
+    border: 1px solid var(--color-hairline-cloud);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--color-ink);
+    flex-shrink: 0;
+}
+.art-slash-item.is-active .art-slash-icon {
+    background: #150f23;
+    color: #c2ef4e;
+    border-color: #150f23;
+}
+.art-slash-meta strong { display: block; font-size: 13px; line-height: 1.25; }
+.art-slash-meta span { display: block; font-size: 11.5px; color: var(--color-ink-muted); line-height: 1.25; }
 
 .art-cover-preview {
     width: 100%;
@@ -311,16 +450,33 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
             <div id="artEditor"
                  class="art-wysiwyg"
                  contenteditable="true"
-                 data-placeholder="Mulai menulis tutorial di sini... Anda bisa memakai tombol di atas untuk membuat subjudul, daftar poin, kotak catatan, atau langsung menyisipkan gambar & screenshot (Ctrl+V)."><?= $valContent ?></div>
+                 data-placeholder="Ketik '/' untuk perintah cepat (subjudul, kotak tips, tabel, gambar), atau langsung mulai menulis..."><?= $valContent ?></div>
+
+            <div class="art-resize-overlay" id="artResizeOverlay" aria-hidden="true">
+                <div class="art-resize-handle art-resize-handle--left" data-side="left" title="Tarik untuk ubah ukuran"></div>
+                <div class="art-resize-handle art-resize-handle--right" data-side="right" title="Tarik untuk ubah ukuran"></div>
+                <span class="art-resize-tip" id="artResizeTip">100%</span>
+            </div>
 
             <div class="art-img-bar" id="artImgBar">
-                <span>Gambar dipilih</span>
-                <button type="button" id="btnEditImgCaption">Ubah Caption</button>
-                <button type="button" class="is-danger" id="btnDeleteImg">Hapus Gambar</button>
+                <span class="art-img-size-badge" id="artImgSizeBadge">100%</span>
+                <button type="button" data-img-size="40">40%</button>
+                <button type="button" data-img-size="65">65%</button>
+                <button type="button" data-img-size="85">85%</button>
+                <button type="button" data-img-size="100">100%</button>
+                <span class="art-img-bar-sep" aria-hidden="true"></span>
+                <button type="button" data-img-align="left">Kiri</button>
+                <button type="button" data-img-align="center">Tengah</button>
+                <button type="button" data-img-align="right">Kanan</button>
+                <span class="art-img-bar-sep" aria-hidden="true"></span>
+                <button type="button" id="btnEditImgCaption">Caption</button>
+                <button type="button" class="is-danger" id="btnDeleteImg">Hapus</button>
             </div>
 
             <textarea id="artContentHidden" name="content" hidden><?= esc($valContent) ?></textarea>
         </div>
+
+        <div class="art-slash-menu" id="artSlashMenu" role="listbox" aria-label="Perintah cepat editor"></div>
 
         <?php if (! empty($errors['content'])): ?><div class="art-field-error"><?= esc($errors['content']) ?></div><?php endif; ?>
         <p class="form-hint" id="artUploadStatus" style="margin:0;">
@@ -419,6 +575,8 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         if (selectedImg) selectedImg.classList.remove('is-selected');
         selectedImg = null;
         imgBar.classList.remove('is-visible');
+        var ov = document.getElementById('artResizeOverlay');
+        if (ov) ov.classList.remove('is-visible');
     }
 
     // Pastikan Enter membuat paragraf <p>
@@ -634,15 +792,267 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         }
     });
 
-    // Click image inside editor to edit caption / delete
+    // Click image inside editor to resize, align, edit caption, or delete (Notion-style)
+    var resizeOverlay = document.getElementById('artResizeOverlay');
+    var resizeTip     = document.getElementById('artResizeTip');
+    var sizeBadge     = document.getElementById('artImgSizeBadge');
+    var editorWrap    = editorEl.parentElement;
+
+    function getTargetFigure(img) {
+        if (!img) return null;
+        return (img.parentElement && img.parentElement.tagName === 'FIGURE') ? img.parentElement : img;
+    }
+
+    function getCurrentWidthPct(img) {
+        var target = getTargetFigure(img);
+        if (!target) return 100;
+        var dataW = parseInt(target.getAttribute('data-width') || '', 10);
+        if (dataW >= 20 && dataW <= 100) return dataW;
+        var m = (target.style.width || '').match(/(\d{2,3})%/);
+        if (m) return Math.min(100, Math.max(20, parseInt(m[1], 10)));
+        return 100;
+    }
+
+    function getCurrentAlign(img) {
+        var fig = getTargetFigure(img);
+        if (!fig) return 'center';
+        if (fig.classList.contains('docs-figure--left')) return 'left';
+        if (fig.classList.contains('docs-figure--right')) return 'right';
+        return 'center';
+    }
+
+    function positionResizeOverlay() {
+        if (!selectedImg || !resizeOverlay || !editorWrap) return;
+        var wrapRect = editorWrap.getBoundingClientRect();
+        var imgRect  = selectedImg.getBoundingClientRect();
+        resizeOverlay.style.left   = (imgRect.left - wrapRect.left) + 'px';
+        resizeOverlay.style.top    = (imgRect.top - wrapRect.top) + 'px';
+        resizeOverlay.style.width  = imgRect.width + 'px';
+        resizeOverlay.style.height = imgRect.height + 'px';
+        var pct = getCurrentWidthPct(selectedImg);
+        resizeTip.textContent = pct + '%';
+        sizeBadge.textContent = pct + '%';
+        resizeOverlay.classList.add('is-visible');
+
+        // Highlight active preset & align buttons
+        imgBar.querySelectorAll('[data-img-size]').forEach(function (b) {
+            b.classList.toggle('is-active', parseInt(b.getAttribute('data-img-size'), 10) === pct);
+        });
+        var align = getCurrentAlign(selectedImg);
+        imgBar.querySelectorAll('[data-img-align]').forEach(function (b) {
+            b.classList.toggle('is-active', b.getAttribute('data-img-align') === align);
+        });
+    }
+
+    function applyImageWidth(pct) {
+        if (!selectedImg) return;
+        var clamped = Math.min(100, Math.max(20, Math.round(pct)));
+        var target = getTargetFigure(selectedImg);
+        if (target) {
+            target.style.width = clamped + '%';
+            target.setAttribute('data-width', String(clamped));
+        }
+        positionResizeOverlay();
+        syncHidden();
+    }
+
+    function applyImageAlign(align) {
+        if (!selectedImg) return;
+        var target = getTargetFigure(selectedImg);
+        if (target && target.tagName === 'FIGURE') {
+            target.classList.remove('docs-figure--left', 'docs-figure--center', 'docs-figure--right');
+            target.classList.add('docs-figure--' + align);
+        }
+        positionResizeOverlay();
+        syncHidden();
+    }
+
     editorEl.addEventListener('click', function (e) {
         if (e.target && e.target.tagName === 'IMG') {
             clearImgSelection();
             selectedImg = e.target;
             selectedImg.classList.add('is-selected');
             imgBar.classList.add('is-visible');
+            positionResizeOverlay();
         } else {
             clearImgSelection();
+        }
+    });
+
+    editorEl.addEventListener('scroll', positionResizeOverlay);
+    window.addEventListener('resize', positionResizeOverlay);
+
+    // Preset size buttons
+    imgBar.querySelectorAll('[data-img-size]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyImageWidth(parseInt(btn.getAttribute('data-img-size'), 10));
+        });
+    });
+
+    // Alignment buttons
+    imgBar.querySelectorAll('[data-img-align]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyImageAlign(btn.getAttribute('data-img-align'));
+        });
+    });
+
+    // Drag resize handles (left / right)
+    resizeOverlay.querySelectorAll('.art-resize-handle').forEach(function (handle) {
+        handle.addEventListener('mousedown', function (e) {
+            if (!selectedImg) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            var side       = handle.getAttribute('data-side');
+            var startX     = e.clientX;
+            var startWidth = selectedImg.getBoundingClientRect().width;
+            var maxWidth   = Math.max(200, editorEl.clientWidth - 56);
+            var isCenter   = getCurrentAlign(selectedImg) === 'center';
+
+            function onMove(ev) {
+                var dx = ev.clientX - startX;
+                if (side === 'left') dx = -dx;
+                if (isCenter) dx = dx * 2; // Simetris saat rata tengah seperti Notion
+                var newPct = ((startWidth + dx) / maxWidth) * 100;
+                applyImageWidth(newPct);
+            }
+
+            function onUp() {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            }
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // Notion-style Slash Command Menu ('/')
+    // ------------------------------------------------------------------
+    var slashMenu  = document.getElementById('artSlashMenu');
+    var slashOpen  = false;
+    var slashQuery = '';
+    var slashIdx   = 0;
+    var slashRange = null;
+
+    var slashItems = [
+        { icon: 'H2', label: 'Subjudul (H2)', desc: 'Judul bagian utama (masuk Daftar Isi)', run: function () { document.execCommand('formatBlock', false, '<H2>'); } },
+        { icon: 'H3', label: 'Sub Bagian (H3)', desc: 'Judul kecil di bawah H2', run: function () { document.execCommand('formatBlock', false, '<H3>'); } },
+        { icon: 'P',  label: 'Paragraf', desc: 'Teks biasa', run: function () { document.execCommand('formatBlock', false, '<P>'); } },
+        { icon: '•',  label: 'Daftar Poin', desc: 'Bullet list', run: function () { document.execCommand('insertUnorderedList', false, null); } },
+        { icon: '1.', label: 'Daftar Angka', desc: 'Numbered list', run: function () { document.execCommand('insertOrderedList', false, null); } },
+        { icon: '✓',  label: 'Kotak Tips', desc: 'Callout hijau untuk tips', run: function () { document.execCommand('insertHTML', false, '<blockquote class="docs-callout docs-callout--tip"><strong>Tips:</strong> Tulis tips penting di sini.</blockquote><p><br></p>'); } },
+        { icon: 'i',  label: 'Kotak Info', desc: 'Callout ungu untuk catatan', run: function () { document.execCommand('insertHTML', false, '<blockquote class="docs-callout docs-callout--info"><strong>Catatan:</strong> Tulis informasi tambahan di sini.</blockquote><p><br></p>'); } },
+        { icon: '!',  label: 'Kotak Peringatan', desc: 'Callout kuning untuk perhatian', run: function () { document.execCommand('insertHTML', false, '<blockquote class="docs-callout docs-callout--warn"><strong>Perhatian:</strong> Tulis peringatan penting di sini.</blockquote><p><br></p>'); } },
+        { icon: '</>',label: 'Blok Kode', desc: 'Contoh perintah atau kode', run: function () { document.execCommand('insertHTML', false, '<pre class="docs-code-block"><code>Tulis kode atau perintah di sini</code></pre><p><br></p>'); } },
+        { icon: '▦',  label: 'Tabel 3×2', desc: 'Tabel perbandingan sederhana', run: function () { document.execCommand('insertHTML', false, '<table class="docs-table"><thead><tr><th>Kolom 1</th><th>Kolom 2</th><th>Kolom 3</th></tr></thead><tbody><tr><td>Isi</td><td>Isi</td><td>Isi</td></tr></tbody></table><p><br></p>'); } },
+        { icon: '―',  label: 'Garis Pemisah', desc: 'Pembatas antar bagian', run: function () { document.execCommand('insertHorizontalRule', false, null); } },
+        { icon: 'IMG',label: 'Gambar', desc: 'Unggah & sisipkan gambar', run: function () { saveSelection(); inlineInput.click(); } }
+    ];
+
+    function closeSlash() {
+        slashOpen = false;
+        slashQuery = '';
+        slashIdx = 0;
+        slashMenu.classList.remove('is-open');
+    }
+
+    function getFilteredSlash() {
+        var q = slashQuery.toLowerCase();
+        if (!q) return slashItems;
+        return slashItems.filter(function (it) {
+            return it.label.toLowerCase().indexOf(q) !== -1 || it.desc.toLowerCase().indexOf(q) !== -1;
+        });
+    }
+
+    function renderSlash() {
+        var list = getFilteredSlash();
+        if (!list.length) {
+            slashMenu.innerHTML = '<div class="art-slash-header">Tidak ditemukan</div>';
+            return;
+        }
+        if (slashIdx >= list.length) slashIdx = 0;
+        var html = '<div class="art-slash-header">Sisipkan Blok</div>';
+        list.forEach(function (it, i) {
+            html += '<button type="button" class="art-slash-item ' + (i === slashIdx ? 'is-active' : '') + '" data-slash-i="' + i + '">'
+                 + '<span class="art-slash-icon">' + it.icon + '</span>'
+                 + '<span class="art-slash-meta"><strong>' + it.label + '</strong><span>' + it.desc + '</span></span>'
+                 + '</button>';
+        });
+        slashMenu.innerHTML = html;
+        slashMenu.querySelectorAll('[data-slash-i]').forEach(function (btn) {
+            btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            btn.addEventListener('click', function () {
+                executeSlash(list[parseInt(btn.getAttribute('data-slash-i'), 10)]);
+            });
+        });
+    }
+
+    function executeSlash(item) {
+        if (!item) return;
+        editorEl.focus();
+        if (slashRange) {
+            var sel = window.getSelection();
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(slashRange);
+                document.execCommand('delete', false, null);
+            }
+        }
+        closeSlash();
+        item.run();
+        syncHidden();
+    }
+
+    editorEl.addEventListener('keyup', function (e) {
+        if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].indexOf(e.key) !== -1 && slashOpen) return;
+
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) { closeSlash(); return; }
+        var range = sel.getRangeAt(0);
+        var node = range.startContainer;
+        if (node.nodeType !== 3) { closeSlash(); return; }
+        var textBefore = node.textContent.slice(0, range.startOffset);
+        var m = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9]*)$/);
+        if (!m) { closeSlash(); return; }
+
+        slashQuery = m[1] || '';
+        slashRange = document.createRange();
+        slashRange.setStart(node, range.startOffset - slashQuery.length - 1);
+        slashRange.setEnd(node, range.startOffset);
+
+        var rect = range.getBoundingClientRect();
+        slashMenu.style.left = Math.min(window.innerWidth - 284, Math.max(12, rect.left)) + 'px';
+        slashMenu.style.top  = Math.min(window.innerHeight - 332, rect.bottom + 8) + 'px';
+        slashOpen = true;
+        slashMenu.classList.add('is-open');
+        renderSlash();
+    });
+
+    editorEl.addEventListener('keydown', function (e) {
+        if (!slashOpen) return;
+        var list = getFilteredSlash();
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            slashIdx = (slashIdx + 1) % Math.max(1, list.length);
+            renderSlash();
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            slashIdx = (slashIdx - 1 + Math.max(1, list.length)) % Math.max(1, list.length);
+            renderSlash();
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            executeSlash(list[slashIdx]);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSlash();
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (slashOpen && !slashMenu.contains(e.target) && e.target !== editorEl) {
+            closeSlash();
         }
     });
 

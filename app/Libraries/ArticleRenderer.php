@@ -158,6 +158,22 @@ class ArticleRenderer
             $alt   = $tag === 'img' ? $node->getAttribute('alt') : '';
             $title = $tag === 'img' ? $node->getAttribute('title') : '';
 
+            // Ambil ukuran lebar aman (hanya persentase 20%-100%) sebelum atribut dibersihkan
+            $safeWidthPct = null;
+            if ($tag === 'figure' || $tag === 'img') {
+                if ($node->hasAttribute('style') && preg_match('/width\s*:\s*(\d{2,3})\s*%/i', $node->getAttribute('style'), $wm)) {
+                    $pct = (int) $wm[1];
+                    if ($pct >= 20 && $pct <= 100) {
+                        $safeWidthPct = $pct;
+                    }
+                } elseif ($node->hasAttribute('data-width')) {
+                    $pct = (int) $node->getAttribute('data-width');
+                    if ($pct >= 20 && $pct <= 100) {
+                        $safeWidthPct = $pct;
+                    }
+                }
+            }
+
             // Bersihkan semua atribut lama
             while ($node->attributes->length > 0) {
                 $node->removeAttributeNode($node->attributes->item(0));
@@ -175,6 +191,10 @@ class ArticleRenderer
                 }
                 $node->setAttribute('loading', 'lazy');
                 $node->setAttribute('class', trim($safeClass . ' docs-inline-img'));
+                if ($safeWidthPct !== null) {
+                    $node->setAttribute('style', 'width: ' . $safeWidthPct . '%;');
+                    $node->setAttribute('data-width', (string) $safeWidthPct);
+                }
                 continue;
             }
 
@@ -228,8 +248,14 @@ class ArticleRenderer
                 $safeClass = 'docs-blockquote';
             } elseif ($tag === 'pre' && $safeClass === '') {
                 $safeClass = 'docs-code-block';
-            } elseif ($tag === 'figure' && $safeClass === '') {
-                $safeClass = 'docs-figure';
+            } elseif ($tag === 'figure') {
+                if (! str_contains($safeClass, 'docs-figure')) {
+                    $safeClass = trim('docs-figure ' . $safeClass);
+                }
+                if ($safeWidthPct !== null) {
+                    $node->setAttribute('style', 'width: ' . $safeWidthPct . '%;');
+                    $node->setAttribute('data-width', (string) $safeWidthPct);
+                }
             } elseif ($tag === 'table' && $safeClass === '') {
                 $safeClass = 'docs-table';
             } elseif ($tag === 'ul' && $safeClass === '') {
