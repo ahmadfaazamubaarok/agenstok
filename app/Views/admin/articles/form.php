@@ -469,6 +469,18 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         syncHidden();
     });
 
+    function notify(msg, type) {
+        if (window.stoqToast && typeof window.stoqToast.show === 'function') {
+            window.stoqToast.show(msg, type || 'info', 5000);
+        }
+    }
+
+    function setStatus(msg, isError) {
+        statusEl.textContent = msg;
+        statusEl.style.color = isError ? 'var(--color-danger-text)' : '';
+        statusEl.style.fontWeight = isError ? '600' : '';
+    }
+
     // Upload image helper (always stored on disk, never base64 in DB)
     function uploadFile(file, onSuccess) {
         if (!file) return;
@@ -476,7 +488,9 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         fd.append('image', file);
         fd.append(csrfName, csrfHash);
 
-        statusEl.textContent = 'Mengunggah gambar ke server...';
+        setStatus('Mengunggah gambar "' + (file.name || 'gambar') + '" ke server...', false);
+        notify('Mengunggah gambar...', 'info');
+
         fetch('/admin/articles/upload-image', {
             method: 'POST',
             body: fd,
@@ -498,26 +512,26 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
             if (data && data.csrf) syncCsrf(data.csrf);
             if (!data) {
                 var msg = 'Upload gagal (HTTP ' + res.status + '). Muat ulang halaman lalu coba lagi.';
-                statusEl.textContent = msg;
-                if (window.stoqToast) window.stoqToast(msg, 'error');
+                setStatus(msg, true);
+                notify(msg, 'error');
                 return;
             }
             if (!data.ok) {
                 var errMsg = data.error || ('Terjadi kesalahan saat mengunggah (HTTP ' + res.status + ').');
-                statusEl.textContent = 'Gagal: ' + errMsg;
-                if (window.stoqToast) window.stoqToast(errMsg, 'error');
+                setStatus('Gagal: ' + errMsg, true);
+                notify(errMsg, 'error');
                 return;
             }
             var kb = data.size ? Math.round(data.size / 1024) + ' KB' : '';
-            var note = data.compressed ? ' (otomatis dioptimasi WebP ' + kb + ')' : (kb ? ' (' + kb + ')' : '');
-            statusEl.textContent = 'Gambar berhasil disimpan di server: ' + data.url + note;
-            if (window.stoqToast) window.stoqToast('Gambar berhasil diunggah' + note, 'success');
+            var note = data.compressed ? ' (WebP ' + kb + ')' : (kb ? ' (' + kb + ')' : '');
+            setStatus('Gambar berhasil disimpan di server: ' + data.url + note, false);
+            notify('Gambar berhasil diunggah' + note, 'success');
             onSuccess(data);
         })
         .catch(function (err) {
             var msg = 'Gagal mengunggah gambar: ' + (err && err.message ? err.message : 'Periksa koneksi Anda.');
-            statusEl.textContent = msg;
-            if (window.stoqToast) window.stoqToast(msg, 'error');
+            setStatus(msg, true);
+            notify(msg, 'error');
         });
     }
 
@@ -703,8 +717,8 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         if (!hasText && !hasImg) {
             e.preventDefault();
             editorEl.focus();
-            if (window.stoqToast) {
-                window.stoqToast('Isi artikel tidak boleh kosong.', 'error');
+            if (window.stoqToast && typeof window.stoqToast.show === 'function') {
+                window.stoqToast.show('Isi artikel tidak boleh kosong.', 'error', 5000);
             } else {
                 window.alert('Isi artikel tidak boleh kosong.');
             }
