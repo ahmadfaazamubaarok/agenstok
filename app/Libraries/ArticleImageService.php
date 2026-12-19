@@ -57,9 +57,17 @@ class ArticleImageService
         }
 
         $subDir  = date('Y/m');
-        $absDir  = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, self::UPLOAD_ROOT . '/' . $subDir);
-        if (! is_dir($absDir) && ! @mkdir($absDir, 0755, true) && ! is_dir($absDir)) {
-            return ['ok' => false, 'error' => 'Folder penyimpanan gambar tidak dapat dibuat.'];
+        $rootDir = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, self::UPLOAD_ROOT);
+        $absDir  = $rootDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $subDir);
+        if (! is_dir($absDir) && ! @mkdir($absDir, 0775, true) && ! is_dir($absDir)) {
+            $hint = is_dir($rootDir) && ! is_writable($rootDir)
+                ? ' Folder public/uploads/articles belum writable oleh web server (jalankan: chown -R www-data:www-data public/uploads/articles).'
+                : '';
+
+            return ['ok' => false, 'error' => 'Folder penyimpanan gambar tidak dapat dibuat.' . $hint];
+        }
+        if (! is_writable($absDir)) {
+            return ['ok' => false, 'error' => 'Folder penyimpanan gambar tidak dapat ditulis (periksa permission/chown www-data pada public/uploads/articles).'];
         }
 
         $baseName   = Uuid::v4();

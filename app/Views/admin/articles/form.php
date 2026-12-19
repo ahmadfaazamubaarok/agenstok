@@ -480,14 +480,32 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         fetch('/admin/articles/upload-image', {
             method: 'POST',
             body: fd,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            credentials: 'same-origin',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfHash
+            }
         })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-            if (data.csrf) syncCsrf(data.csrf);
+        .then(function (r) {
+            return r.text().then(function (raw) {
+                var data = null;
+                try { data = JSON.parse(raw); } catch (e) {}
+                return { ok: r.ok, status: r.status, data: data, raw: raw };
+            });
+        })
+        .then(function (res) {
+            var data = res.data;
+            if (data && data.csrf) syncCsrf(data.csrf);
+            if (!data) {
+                var msg = 'Upload gagal (HTTP ' + res.status + '). Muat ulang halaman lalu coba lagi.';
+                statusEl.textContent = msg;
+                if (window.stoqToast) window.stoqToast(msg, 'error');
+                return;
+            }
             if (!data.ok) {
-                statusEl.textContent = 'Gagal: ' + (data.error || 'Terjadi kesalahan saat mengunggah.');
-                if (window.stoqToast) window.stoqToast(data.error || 'Gagal mengunggah gambar', 'error');
+                var errMsg = data.error || ('Terjadi kesalahan saat mengunggah (HTTP ' + res.status + ').');
+                statusEl.textContent = 'Gagal: ' + errMsg;
+                if (window.stoqToast) window.stoqToast(errMsg, 'error');
                 return;
             }
             var kb = data.size ? Math.round(data.size / 1024) + ' KB' : '';
@@ -496,9 +514,29 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
             if (window.stoqToast) window.stoqToast('Gambar berhasil diunggah' + note, 'success');
             onSuccess(data);
         })
-        .catch(function () {
-            statusEl.textContent = 'Gagal mengunggah gambar. Periksa koneksi Anda.';
+        .catch(function (err) {
+            var msg = 'Gagal mengunggah gambar: ' + (err && err.message ? err.message : 'Periksa koneksi Anda.');
+            statusEl.textContent = msg;
+            if (window.stoqToast) window.stoqToast(msg, 'error');
         });
+    }
+
+    var savedRange = null;
+    function saveSelection() {
+        var sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+            savedRange = sel.getRangeAt(0).cloneRange();
+        }
+    }
+    function restoreSelection() {
+        editorEl.focus();
+        if (savedRange) {
+            var sel = window.getSelection();
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(savedRange);
+            }
+        }
     }
 
     function insertImageFigure(url, alt) {
@@ -506,15 +544,24 @@ $valSort     = old('sort_order', (string) ($article['sort_order'] ?? 0));
         var fig = '<figure class="docs-figure"><img src="' + url + '" alt="' + escAlt + '" loading="lazy">'
                 + (escAlt ? '<figcaption>' + escAlt + '</figcaption>' : '')
                 + '</figure><p><br></p>';
-        editorEl.focus();
-        document.execCommand('insertHTML', false, fig);
+        restoreSelection();
+        if (!document.execCommand('insertHTML', false, fig)) {
+            editorEl.insertAdjacentHTML('beforeend', fig);
+        }
         syncHidden();
     }
 
     // Inline image button
     var inlineBtn   = document.getElementById('btnInsertInlineImage');
     var inlineInput = document.getElementById('inlineImageInput');
-    inlineBtn.addEventListener('click', function () { inlineInput.click(); });
+    inlineBtn.addEventListener('mousedown', function (e) {
+        saveSelection();
+        e.preventDefault();
+    });
+    inlineBtn.addEventListener('click', function () {
+        saveSelection();
+        inlineInput.click();
+    });
     inlineInput.addEventListener('change', function () {
         var f = inlineInput.files && inlineInput.files[0];
         if (!f) return;
