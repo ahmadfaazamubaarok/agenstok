@@ -87,6 +87,7 @@ class ArticleController extends BaseController
             }
         }
         $article['category_uuid'] = $catUuid;
+        $article['editor_html']   = (new ArticleRenderer())->toEditorHtml((string) ($article['content'] ?? ''));
 
         return view('admin/articles/form', [
             'title'         => 'Edit Artikel — ' . $article['title'],

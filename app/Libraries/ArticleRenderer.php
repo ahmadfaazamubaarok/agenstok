@@ -12,12 +12,245 @@ class ArticleRenderer
     /**
      * @return array{html: string, toc: list<array{level: int, id: string, text: string}>, reading_minutes: int}
      */
-    public function render(string $markdown): array
+    public function render(string $input): array
     {
-        $text = str_replace(["\r\n", "\r"], "\n", trim($markdown));
+        $text = str_replace(["\r\n", "\r"], "\n", trim($input));
         if ($text === '') {
             return ['html' => '', 'toc' => [], 'reading_minutes' => 1];
         }
+
+        if ($this->isHtml($text)) {
+            return $this->renderSanitizedHtml($text);
+        }
+
+        return $this->renderMarkdown($text);
+    }
+
+    public function isHtml(string $text): bool
+    {
+        return (bool) preg_match('/<(p|h[1-6]|ul|ol|li|div|blockquote|pre|figure|table|br|strong|em|img)\b[^>]*>/i', $text);
+    }
+
+    /**
+     * Siapkan konten untuk dimuat ke editor visual WYSIWYG (hapus anchor '#' pada heading).
+     */
+    public function toEditorHtml(string $input): string
+    {
+        $text = trim($input);
+        if ($text === '') {
+            return '';
+        }
+
+        $rendered = $this->render($text)['html'];
+        $rendered = preg_replace('/<a\s+class="docs-anchor"[^>]*>#<\/a>/i', '', $rendered) ?? $rendered;
+
+        return trim($rendered);
+    }
+
+    /**
+     * Sanitasi HTML dari editor visual WYSIWYG dengan allowlist ketat (anti-XSS),
+     * sekaligus membangun Daftar Isi (TOC) otomatis dari heading H2/H3.
+     *
+     * @return array{html: string, toc: list<array{level: int, id: string, text: string}>, reading_minutes: int}
+     */
+    private function renderSanitizedHtml(string $rawHtml): array
+    {
+        if (! class_exists(\DOMDocument::class)) {
+            $safe    = strip_tags($rawHtml, '<p><br><h2><h3><h4><strong><b><em><i><u><s><del><ul><ol><li><blockquote><pre><code><a><img><figure><figcaption><table><thead><tbody><tr><th><td><hr>');
+            $minutes = $this->estimateReadingMinutes($safe);
+
+            return ['html' => $safe, 'toc' => [], 'reading_minutes' => $minutes];
+        }
+
+        $doc = new \DOMDocument('1.0', 'UTF-8');
+        $prevErr = libxml_use_internal_errors(true);
+        $doc->loadHTML(
+            '<?xml encoding="UTF-8"><div id="__docs_root__">' . $rawHtml . '</div>',
+            LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+        );
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevErr);
+
+        $root = $doc->getElementById('__docs_root__');
+        if (! $root instanceof \DOMElement) {
+            return ['html' => $this->esc(strip_tags($rawHtml)), 'toc' => [], 'reading_minutes' => 1];
+        }
+
+        $toc     = [];
+        $usedIds = [];
+        $this->sanitizeNode($root, $doc, $toc, $usedIds);
+
+        $out = '';
+        foreach ($root->childNodes as $child) {
+            $out .= $doc->saveHTML($child);
+        }
+
+        $minutes = max(1, (int) ceil(str_word_count(strip_tags($out)) / 200));
+
+        return [
+            'html'            => trim($out),
+            'toc'             => $toc,
+            'reading_minutes' => $minutes,
+        ];
+    }
+
+    /**
+     * @param list<array{level: int, id: string, text: string}> $toc
+     * @param array<string, int> $usedIds
+     */
+    private function sanitizeNode(\DOMNode $parent, \DOMDocument $doc, array &$toc, array &$usedIds): void
+    {
+        static $allowedTags = [
+            'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'del',
+            'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'figure', 'figcaption',
+            'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'div', 'span',
+        ];
+        static $dropWithContent = ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button', 'textarea', 'select'];
+
+        $children = [];
+        foreach ($parent->childNodes as $child) {
+            $children[] = $child;
+        }
+
+        foreach ($children as $node) {
+            if ($node->nodeType === XML_COMMENT_NODE) {
+                $parent->removeChild($node);
+                continue;
+            }
+            if (! $node instanceof \DOMElement) {
+                continue;
+            }
+
+            $tag = strtolower($node->tagName);
+
+            if (in_array($tag, $dropWithContent, true)) {
+                $parent->removeChild($node);
+                continue;
+            }
+
+            // Rekursi dulu ke anak-anaknya
+            $this->sanitizeNode($node, $doc, $toc, $usedIds);
+
+            if (! in_array($tag, $allowedTags, true)) {
+                // Unwrap tag tidak dikenal, pertahankan isinya
+                while ($node->firstChild) {
+                    $parent->insertBefore($node->firstChild, $node);
+                }
+                $parent->removeChild($node);
+                continue;
+            }
+
+            // Hapus atribut berbahaya (semua on*, style, dll kecuali class yang aman)
+            $safeClass = '';
+            if ($node->hasAttribute('class')) {
+                $rawClasses = preg_split('/\s+/', trim($node->getAttribute('class'))) ?: [];
+                $kept       = [];
+                foreach ($rawClasses as $cls) {
+                    if (preg_match('/^docs-[a-z0-9-]+$/', $cls) || preg_match('/^language-[a-z0-9_-]+$/', $cls)) {
+                        $kept[] = $cls;
+                    }
+                }
+                $safeClass = implode(' ', $kept);
+            }
+
+            $href  = $tag === 'a' ? $this->sanitizeUrl($node->getAttribute('href'), false) : '';
+            $src   = $tag === 'img' ? $this->sanitizeUrl($node->getAttribute('src'), true) : '';
+            $alt   = $tag === 'img' ? $node->getAttribute('alt') : '';
+            $title = $tag === 'img' ? $node->getAttribute('title') : '';
+
+            // Bersihkan semua atribut lama
+            while ($node->attributes->length > 0) {
+                $node->removeAttributeNode($node->attributes->item(0));
+            }
+
+            if ($tag === 'img') {
+                if ($src === '') {
+                    $parent->removeChild($node);
+                    continue;
+                }
+                $node->setAttribute('src', $src);
+                $node->setAttribute('alt', $alt);
+                if ($title !== '') {
+                    $node->setAttribute('title', $title);
+                }
+                $node->setAttribute('loading', 'lazy');
+                $node->setAttribute('class', trim($safeClass . ' docs-inline-img'));
+                continue;
+            }
+
+            if ($tag === 'a') {
+                if ($href !== '') {
+                    $node->setAttribute('href', $href);
+                    if (preg_match('#^https?://#i', $href)) {
+                        $node->setAttribute('target', '_blank');
+                        $node->setAttribute('rel', 'noopener noreferrer');
+                    }
+                }
+                continue;
+            }
+
+            if (in_array($tag, ['h1', 'h2', 'h3', 'h4'], true)) {
+                $textContent = trim($node->textContent ?? '');
+                $targetTag   = $tag === 'h1' ? 'h2' : $tag;
+                $level       = (int) substr($targetTag, 1);
+
+                $el = $tag === 'h1' ? $doc->createElement('h2') : $node;
+                if ($tag === 'h1') {
+                    while ($node->firstChild) {
+                        $el->appendChild($node->firstChild);
+                    }
+                    $parent->replaceChild($el, $node);
+                }
+
+                if ($textContent !== '') {
+                    $anchor = $this->uniqueSlug($textContent, $usedIds);
+                    $el->setAttribute('id', $anchor);
+                    $el->setAttribute('class', 'docs-heading docs-h' . $level);
+
+                    if ($level === 2 || $level === 3) {
+                        $toc[] = [
+                            'level' => $level,
+                            'id'    => $anchor,
+                            'text'  => $textContent,
+                        ];
+                    }
+
+                    $anchorEl = $doc->createElement('a', '#');
+                    $anchorEl->setAttribute('class', 'docs-anchor');
+                    $anchorEl->setAttribute('href', '#' . $anchor);
+                    $anchorEl->setAttribute('aria-label', 'Tautan ke bagian ini');
+                    $el->appendChild($anchorEl);
+                }
+                continue;
+            }
+
+            if ($tag === 'blockquote' && $safeClass === '') {
+                $safeClass = 'docs-blockquote';
+            } elseif ($tag === 'pre' && $safeClass === '') {
+                $safeClass = 'docs-code-block';
+            } elseif ($tag === 'figure' && $safeClass === '') {
+                $safeClass = 'docs-figure';
+            } elseif ($tag === 'table' && $safeClass === '') {
+                $safeClass = 'docs-table';
+            } elseif ($tag === 'ul' && $safeClass === '') {
+                $safeClass = 'docs-list';
+            } elseif ($tag === 'ol' && $safeClass === '') {
+                $safeClass = 'docs-list docs-list--ordered';
+            } elseif ($tag === 'hr' && $safeClass === '') {
+                $safeClass = 'docs-hr';
+            }
+
+            if ($safeClass !== '') {
+                $node->setAttribute('class', $safeClass);
+            }
+        }
+    }
+
+    /**
+     * @return array{html: string, toc: list<array{level: int, id: string, text: string}>, reading_minutes: int}
+     */
+    private function renderMarkdown(string $text): array
+    {
 
         $lines    = explode("\n", $text);
         $count    = count($lines);
