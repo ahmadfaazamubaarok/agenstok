@@ -439,7 +439,9 @@ PROMPT;
      */
     private function callGemini(array $payload): array
     {
-        $url  = self::API_BASE . rawurlencode($this->config->geminiModel) . ':generateContent?key=' . rawurlencode($this->config->geminiApiKey);
+        // API key lewat header x-goog-api-key, bukan query string, agar tidak
+        // tercatat di log proxy/server yang menyimpan URL.
+        $url  = self::API_BASE . rawurlencode($this->config->geminiModel) . ':generateContent';
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
         if ($json === false) {
@@ -499,8 +501,9 @@ PROMPT;
     private function postJson(string $url, string $jsonBody): ?array
     {
         $headers = [
-            'Content-Type' => 'application/json',
-            'Accept'       => 'application/json',
+            'Content-Type'   => 'application/json',
+            'Accept'         => 'application/json',
+            'x-goog-api-key' => $this->config->geminiApiKey,
         ];
 
         if ($this->httpClient !== null) {
@@ -545,7 +548,7 @@ PROMPT;
         $context = stream_context_create([
             'http' => [
                 'method'        => 'POST',
-                'header'        => "Content-Type: application/json\r\nAccept: application/json\r\n",
+                'header'        => "Content-Type: application/json\r\nAccept: application/json\r\nx-goog-api-key: " . $this->config->geminiApiKey . "\r\n",
                 'content'       => $jsonBody,
                 'timeout'       => $this->config->timeoutSeconds,
                 'ignore_errors' => true,

@@ -155,9 +155,13 @@ final class AiAgentTest extends CIUnitTestCase
             ->method('request')
             ->with(
                 'POST',
-                $this->anything(),
+                $this->callback(static fn (string $url): bool => ! str_contains($url, 'fake-test-key') && ! str_contains($url, '?key=')),
                 $this->callback(function (array $opts): bool {
                     $body = (string) ($opts['body'] ?? '');
+                    // API key harus di header, bukan di URL.
+                    if (($opts['headers']['x-goog-api-key'] ?? null) !== 'fake-test-key') {
+                        return false;
+                    }
                     // Pastikan args kosong selalu diserialisasi sebagai object {}, bukan array [].
                     return strpos($body, '"args":[]') === false;
                 })

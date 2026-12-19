@@ -151,7 +151,9 @@ class AgentPlanService
         }
 
         $now = gmdate('Y-m-d H:i:s');
-        $this->save($plan, ['status' => 'running', 'approved_at' => $now]);
+        if (! $this->save($plan, ['status' => 'running', 'approved_at' => $now], ['proposed'])) {
+            return ['ok' => false, 'error' => 'Rencana ini sudah diputuskan sebelumnya.'];
+        }
 
         (new AgentActivityService())->log((int) $plan['tenant_id'], 'user', (int) $plan['user_id'], 'plan.approved', 'Rencana disetujui: ' . $plan['goal'], $active . ' langkah dijalankan' . ($skip !== [] ? ', ' . count($skip) . ' dilewati' : '') . '.');
 
@@ -176,7 +178,9 @@ class AgentPlanService
         }
         unset($step);
 
-        $this->save($plan, ['status' => 'cancelled', 'finished_at' => gmdate('Y-m-d H:i:s'), 'running_since' => null]);
+        if (! $this->save($plan, ['status' => 'cancelled', 'finished_at' => gmdate('Y-m-d H:i:s'), 'running_since' => null], ['proposed', 'running', 'waiting', 'failed'])) {
+            return ['ok' => false, 'error' => 'Rencana ini sudah selesai.'];
+        }
 
         (new AgentActivityService())->log((int) $plan['tenant_id'], 'user', (int) $plan['user_id'], 'plan.cancelled', 'Rencana dibatalkan: ' . $plan['goal']);
 
@@ -201,7 +205,7 @@ class AgentPlanService
                 }
             }
             unset($step);
-            $this->save($plan, ['status' => 'running']);
+            $this->save($plan, ['status' => 'running'], ['failed']);
             $plan = $this->reload($plan);
         }
 
@@ -231,7 +235,7 @@ class AgentPlanService
         }
 
         $plan['steps'][$index]['status'] = 'running';
-        $this->save($plan, []);
+        $this->save($plan, [], ['running']);
 
         $result = $agent->chat(
             (int) $plan['user_id'],
@@ -252,7 +256,7 @@ class AgentPlanService
             $step['status'] = 'error';
             $step['result'] = (string) ($result['error'] ?? 'Langkah gagal dijalankan.');
             unset($step);
-            $this->save($plan, ['status' => 'failed', 'running_since' => null]);
+            $this->save($plan, ['status' => 'failed', 'running_since' => null], ['running']);
             (new AgentActivityService())->log((int) $plan['tenant_id'], 'agent', (int) $plan['user_id'], 'plan.step_failed', 'Langkah gagal: ' . $plan['steps'][$index]['title'], $plan['steps'][$index]['result']);
 
             return ['ok' => true, 'plan' => $this->present($this->reload($plan)), 'ran_index' => $index, 'steps' => $result['steps'] ?? []];
@@ -270,7 +274,7 @@ class AgentPlanService
         }
         unset($step);
 
-        $this->save($plan, ['status' => $newStatus, 'running_since' => null]);
+        $this->save($plan, ['status' => $newStatus, 'running_since' => null], ['running']);
         $plan = $this->reload($plan);
 
         if ($newStatus === 'running' && $this->nextPendingIndex($plan) === null) {
@@ -328,7 +332,7 @@ class AgentPlanService
             unset($step);
 
             if ($found) {
-                $this->save($plan, ['status' => $this->hasAwaiting($plan) ? 'waiting' : ($this->hasError($plan) ? 'failed' : 'running')]);
+                $this->save($plan, ['status' => $this->hasAwaiting($plan) ? 'waiting' : ($this->hasError($plan) ? 'failed' : 'running')], ['waiting']);
 
                 return;
             }
@@ -486,7 +490,7 @@ class AgentPlanService
             return $plan;
         }
 
-        $this->save($plan, ['status' => $this->hasAwaiting($plan) ? 'waiting' : 'running']);
+        $this->save($plan, ['status' => $this->hasAwaiting($plan) ? 'waiting' : 'running'], ['waiting']);
 
         return $this->reload($plan);
     }
@@ -514,7 +518,9 @@ class AgentPlanService
 
     private function finish(array $plan): array
     {
-        $this->save($plan, ['status' => 'done', 'finished_at' => gmdate('Y-m-d H:i:s'), 'running_since' => null]);
+        if (! $this->save($plan, ['status' => 'done', 'finished_at' => gmdate('Y-m-d H:i:s'), 'running_since' => null], ['running'])) {
+            return $this->reload($plan);
+        }
         $plan = $this->reload($plan);
 
         $done = count(array_filter($plan['steps'], static fn (array $s): bool => $s['status'] === 'done'));
@@ -535,6 +541,7 @@ class AgentPlanService
 
         $db->table('agent_plans')
             ->where('id', (int) $plan['id'])
+            ->where('status', 'running')
             ->groupStart()
             ->where('running_since', null)
             ->orWhere('running_since <', $stale)
@@ -566,16 +573,27 @@ class AgentPlanService
     }
 
     /**
+     * Simpan perubahan rencana. Bila $expectedStatuses diisi, update hanya
+     * terjadi bila status di database masih salah satu dari itu (klaim atomik),
+     * sehingga approve/cancel/resolusi yang datang bersamaan tidak saling
+     * menimpa steps_json. Mengembalikan false bila klaim kalah.
+     *
      * @param array<string, mixed> $fields
+     * @param list<string>         $expectedStatuses
      */
-    private function save(array $plan, array $fields): void
+    private function save(array $plan, array $fields, array $expectedStatuses = []): bool
     {
-        Database::connect()->table('agent_plans')
-            ->where('id', (int) $plan['id'])
-            ->update($fields + [
-                'steps_json' => json_encode(array_values($plan['steps']), JSON_UNESCAPED_UNICODE),
-                'updated_at' => gmdate('Y-m-d H:i:s'),
-            ]);
+        $db = Database::connect();
+        $b  = $db->table('agent_plans')->where('id', (int) $plan['id']);
+        if ($expectedStatuses !== []) {
+            $b->whereIn('status', $expectedStatuses);
+        }
+        $b->update($fields + [
+            'steps_json' => json_encode(array_values($plan['steps']), JSON_UNESCAPED_UNICODE),
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        return $db->affectedRows() === 1;
     }
 
     private function reload(array $plan): array

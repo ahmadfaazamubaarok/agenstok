@@ -283,23 +283,39 @@ class AgentBriefingService
         $tz         = new DateTimeZone('Asia/Jakarta');
         $periodFrom = (new DateTimeImmutable('today', $tz))->modify('-30 days')->format('Y-m-d');
 
+        // Satu query agregat untuk semua pasangan gudang+produk, menggantikan
+        // satu query riwayat per baris (N+1). Rata-rata per baris tetap sama:
+        // total grup dikurangi qty transaksi yang sedang diperiksa.
+        $groupTotals  = [];
+        $txProductQty = [];
+        if ($recent !== []) {
+            foreach ($db->table('stock_transaction_items i')
+                ->select('t.warehouse_id, i.product_id, COALESCE(SUM(-i.qty_change), 0) AS out_qty', false)
+                ->join('stock_transactions t', 't.tenant_id = i.tenant_id AND t.id = i.transaction_id')
+                ->where('i.tenant_id', $tenantId)
+                ->whereIn('t.warehouse_id', $warehouseIds)
+                ->whereIn('i.product_id', array_values(array_unique(array_map(static fn ($r): int => (int) $r['product_id'], $recent))))
+                ->where('t.type', TransactionType::OUT)
+                ->where('t.status', TransactionStatus::POSTED)
+                ->where('t.transaction_date >=', $periodFrom)
+                ->groupBy(['t.warehouse_id', 'i.product_id'])
+                ->get()
+                ->getResultArray() as $g) {
+                $groupTotals[(int) $g['warehouse_id'] . ':' . (int) $g['product_id']] = (float) $g['out_qty'];
+            }
+            foreach ($recent as $r) {
+                $key                  = (int) $r['tx_id'] . ':' . (int) $r['product_id'];
+                $txProductQty[$key]   = ($txProductQty[$key] ?? 0.0) + (float) $r['qty'];
+            }
+        }
+
         foreach ($recent as $row) {
             $qty = (float) $row['qty'];
 
             // Rata-rata harian 30 hari sebelumnya, tanpa transaksi yang sedang diperiksa.
-            $hist = $db->table('stock_transaction_items i')
-                ->select('COALESCE(SUM(-i.qty_change), 0) AS out_qty', false)
-                ->join('stock_transactions t', 't.tenant_id = i.tenant_id AND t.id = i.transaction_id')
-                ->where('i.tenant_id', $tenantId)
-                ->where('t.warehouse_id', (int) $row['warehouse_id'])
-                ->where('i.product_id', (int) $row['product_id'])
-                ->where('t.type', TransactionType::OUT)
-                ->where('t.status', TransactionStatus::POSTED)
-                ->where('t.transaction_date >=', $periodFrom)
-                ->where('t.id !=', (int) $row['tx_id'])
-                ->get()
-                ->getRowArray();
-            $avg = ((float) ($hist['out_qty'] ?? 0)) / 30;
+            $histTotal = ($groupTotals[(int) $row['warehouse_id'] . ':' . (int) $row['product_id']] ?? 0.0)
+                - ($txProductQty[(int) $row['tx_id'] . ':' . (int) $row['product_id']] ?? 0.0);
+            $avg = $histTotal / 30;
 
             $createdWib = (new DateTimeImmutable($row['created_at'] . ' UTC'))->setTimezone($tz);
             $hour       = (int) $createdWib->format('G');

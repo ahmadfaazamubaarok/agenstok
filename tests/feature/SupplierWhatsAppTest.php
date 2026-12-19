@@ -171,6 +171,24 @@ final class SupplierWhatsAppTest extends CIUnitTestCase
         $this->assertStringContainsString('Gudang Satu', $draft);
     }
 
+    public function testCreatePerSupplierRollsBackEarlierOrderWhenLaterGroupFails(): void
+    {
+        $this->supplier('CV Kopi', '081200000009', ['KOPI']);
+
+        // Grup supplier pertama valid dan tersimpan lebih dulu; grup kedua berisi
+        // produk yang tidak ada sehingga gagal. All-or-nothing: PO pertama harus
+        // ikut ter-rollback, bukan dilaporkan sukses sebagian.
+        $res = (new PurchaseOrderService())->createPerSupplier($this->ownerId, $this->tenantId, $this->whId, [
+            ['product_id' => $this->products['KOPI'], 'qty' => 10],
+            ['product_id' => 999999, 'qty' => 1],
+        ], ['source' => 'agent']);
+
+        $this->assertFalse($res['ok']);
+        $this->assertSame(0, $this->db->table('purchase_orders')->where('tenant_id', $this->tenantId)->countAllResults());
+        $this->assertSame(0, $this->db->table('purchase_order_items')->where('tenant_id', $this->tenantId)->countAllResults());
+        $this->assertSame(0, $this->db->table('activity_logs')->where('tenant_id', $this->tenantId)->where('action', 'purchase_order.created')->countAllResults());
+    }
+
     public function testSendUsesGatewayWhenConnectedAndLinkOtherwise(): void
     {
         $sid = $this->supplier('CV Kopi', '081200000001', ['KOPI']);

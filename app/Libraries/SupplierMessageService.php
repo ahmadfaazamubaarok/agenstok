@@ -96,13 +96,23 @@ class SupplierMessageService
 
         $useGateway = ! $preferLink && $this->gateway->isConnected($tenantId);
         if ($useGateway) {
-            $res = $this->gateway->send($tenantId, $phone, $text);
-            $db->table('supplier_messages')->insert($row + [
+            $res   = $this->gateway->send($tenantId, $phone, $text);
+            $waId  = isset($res['id']) && $res['id'] !== '' ? mb_substr((string) $res['id'], 0, 120) : null;
+            $extra = [
                 'channel'       => 'wa_gateway',
                 'status'        => $res['ok'] ? 'sent' : 'failed',
-                'wa_message_id' => $res['id'] ?? null,
+                'wa_message_id' => $waId,
                 'error'         => $res['ok'] ? null : mb_substr((string) ($res['error'] ?? ''), 0, 255),
-            ]);
+            ];
+            try {
+                $db->table('supplier_messages')->insert($row + $extra);
+            } catch (Throwable $e) {
+                if (! self::isDuplicateKey($e)) {
+                    throw $e;
+                }
+                // Pesan sudah terkirim; catat tanpa id gateway daripada gagal total.
+                $db->table('supplier_messages')->insert($row + array_merge($extra, ['wa_message_id' => null]));
+            }
             $id = (int) $db->insertID();
             if (! $res['ok']) {
                 return ['ok' => false, 'error' => 'WhatsApp gagal terkirim: ' . ($res['error'] ?? 'kesalahan tidak diketahui')];
@@ -171,22 +181,36 @@ class SupplierMessageService
             ->getRowArray();
         $poId = is_array($lastOut) ? (int) $lastOut['purchase_order_id'] : null;
 
-        $summary = $this->summarize($tenantId, $supplier, $text, $poId, $agent);
-
-        $db->table('supplier_messages')->insert([
-            'tenant_id'         => $tenantId,
-            'supplier_id'       => (int) $supplier['id'],
-            'purchase_order_id' => $poId,
-            'direction'         => 'in',
-            'channel'           => 'wa_gateway',
-            'status'            => 'received',
-            'phone'             => (string) $supplier['phone'],
-            'body'              => mb_substr($text, 0, 4000),
-            'wa_message_id'     => $waMessageId !== null && $waMessageId !== '' ? mb_substr($waMessageId, 0, 120) : null,
-            'agent_summary'     => $summary,
-            'created_at'        => gmdate('Y-m-d H:i:s'),
-        ]);
+        // Simpan dulu sebelum merangkum: unique key (tenant_id, wa_message_id)
+        // menolak webhook duplikat yang datang bersamaan, jadi ringkasan Gemini
+        // tidak dipanggil dua kali untuk pesan yang sama.
+        try {
+            $db->table('supplier_messages')->insert([
+                'tenant_id'         => $tenantId,
+                'supplier_id'       => (int) $supplier['id'],
+                'purchase_order_id' => $poId,
+                'direction'         => 'in',
+                'channel'           => 'wa_gateway',
+                'status'            => 'received',
+                'phone'             => (string) $supplier['phone'],
+                'body'              => mb_substr($text, 0, 4000),
+                'wa_message_id'     => $waMessageId !== null && $waMessageId !== '' ? mb_substr($waMessageId, 0, 120) : null,
+                'agent_summary'     => null,
+                'created_at'        => gmdate('Y-m-d H:i:s'),
+            ]);
+        } catch (Throwable $e) {
+            if (self::isDuplicateKey($e)) {
+                return null;
+            }
+            throw $e;
+        }
         $id = (int) $db->insertID();
+
+        $summary = $this->summarize($tenantId, $supplier, $text, $poId, $agent);
+        if ($summary !== null) {
+            $db->table('supplier_messages')->where('tenant_id', $tenantId)->where('id', $id)
+                ->update(['agent_summary' => $summary]);
+        }
 
         (new AgentActivityService())->log(
             $tenantId,
@@ -259,6 +283,11 @@ class SupplierMessageService
      *
      * @param array<string, mixed> $supplier
      */
+    private static function isDuplicateKey(Throwable $e): bool
+    {
+        return (int) $e->getCode() === 1062 || str_contains($e->getMessage(), 'Duplicate entry');
+    }
+
     private function summarize(int $tenantId, array $supplier, string $text, ?int $poId, ?GeminiAgentService $agent): ?string
     {
         try {

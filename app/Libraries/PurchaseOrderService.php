@@ -236,17 +236,23 @@ class PurchaseOrderService
             return $res['ok'] ? $res + ['orders' => [$res]] : $res;
         }
 
+        // All-or-nothing: owner menyetujui satu paket usulan, jadi PO supplier
+        // yang sudah tersimpan tidak boleh tertinggal bila grup berikutnya gagal.
+        // Transaksi bersarang CodeIgniter hanya commit/rollback di lapisan terluar,
+        // sehingga transaksi di dalam create() ikut transaksi ini.
+        $db = Database::connect();
+        $db->transBegin();
         $orders = [];
         foreach ($groups as $sid => $groupItems) {
             $res = $this->create($userId, $tenantId, $warehouseId, $groupItems, $meta + ($sid > 0 ? ['supplier_id' => $sid] : []));
             if (! $res['ok']) {
-                if ($orders === []) {
-                    return $res;
-                }
-                break;
+                $db->transRollback();
+
+                return $res;
             }
             $orders[] = $res;
         }
+        $db->transCommit();
 
         return [
             'ok'     => true,
