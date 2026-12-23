@@ -156,5 +156,17 @@ final class AuthFlowTest extends CIUnitTestCase
         $throttled = $auth->attemptLogin('super@stoq.test', 'Secret123!', '10.0.0.99');
         $this->assertFalse($throttled['ok']);
         $this->assertSame(lang('Auth.tooManyAttempts'), $throttled['error']);
+
+        // Pemilik akun dari jaringan lain tidak ikut terblokir.
+        $this->assertTrue($auth->attemptLogin('super@stoq.test', 'Secret123!', '10.0.0.100')['ok']);
+    }
+
+    public function testWithInputNeverKeepsPasswords(): void
+    {
+        service('superglobals')->setPostArray(['email' => 'a@b.test', 'password' => 'Rahasia1!', 'owner_password' => 'Rahasia2!']);
+        redirect()->to('/login')->withInput();
+
+        $this->assertSame(['email' => 'a@b.test'], session()->getFlashdata('_ci_old_input')['post']);
+        service('superglobals')->setPostArray([]);
     }
 }

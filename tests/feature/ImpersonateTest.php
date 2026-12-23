@@ -194,4 +194,30 @@ final class ImpersonateTest extends CIUnitTestCase
         $this->assertInstanceOf(RedirectResponse::class, $res);
         $this->assertNotEmpty(session()->getFlashdata('error'));
     }
+
+    public function testImpersonationEndsWhenSuperAdminIsRevoked(): void
+    {
+        $budi  = ['id' => $this->budiTenantId, 'name' => 'Toko Budi', 'subdomain' => 'budi'];
+        $check = function () use ($budi): ?RedirectResponse {
+            TenantContext::setTenant($budi, 'budi.localhost');
+            session()->set([
+                'auth_user_id'                 => $this->budiOwnerId,
+                'auth_tenant_id'               => $this->budiTenantId,
+                'impersonator_id'              => $this->superId,
+                'impersonator_session_version' => 1,
+            ]);
+
+            return (new AuthFilter())->before(new IncomingRequest(new App(), new URI('http://budi.localhost/dashboard'), null, new UserAgent()));
+        };
+        $users = fn () => $this->db->table('users')->where('id', $this->superId);
+
+        $this->assertNull($check());
+
+        $users()->update(['session_version' => 2]);
+        $this->assertStringContainsString('/login', $check()->getHeaderLine('Location'));
+        $this->assertNull(session()->get('impersonator_id'));
+
+        $users()->update(['session_version' => 1, 'is_active' => 0]);
+        $this->assertStringContainsString('/login', $check()->getHeaderLine('Location'));
+    }
 }

@@ -11,6 +11,7 @@ return [
     'warehouseArchived'       => 'Gudang berhasil diarsipkan.',
     'warehouseRestored'       => 'Gudang berhasil diaktifkan kembali.',
     'warehouseArchiveHasStock'=> 'Gudang tidak dapat diarsipkan karena masih memiliki stok > 0.',
+    'warehouseArchiveHasOpenOrder' => 'Gudang tidak dapat diarsipkan karena masih ada pesanan pembelian yang belum diterima.',
     'categoriesTitle'         => 'Kategori Produk',
     'categoryNotFound'        => 'Kategori tidak ditemukan.',
     'categoryCreated'         => 'Kategori berhasil ditambahkan.',
@@ -34,5 +35,6 @@ return [
     'productArchived'         => 'Produk berhasil diarsipkan.',
     'productRestored'         => 'Produk berhasil diaktifkan kembali.',
     'productArchiveHasStock'  => 'Produk tidak dapat diarsipkan karena masih memiliki stok > 0.',
+    'productArchiveHasOpenOrder' => 'Produk tidak dapat diarsipkan karena masih ada pesanan pembelian yang belum diterima.',
     'productUnitLocked'       => 'Satuan produk tidak dapat diubah karena produk sudah memiliki riwayat transaksi.',
 ];

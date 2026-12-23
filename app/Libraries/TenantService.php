@@ -218,7 +218,8 @@ class TenantService
                 $ownerUpdate['email'] = $ownerEmail;
             }
             if ($ownerPass !== '') {
-                $ownerUpdate['password_hash'] = password_hash($ownerPass, PASSWORD_DEFAULT);
+                $ownerUpdate['password_hash']   = password_hash($ownerPass, PASSWORD_DEFAULT);
+                $ownerUpdate['session_version'] = (int) ($owner['session_version'] ?? 1) + 1;
             }
             $db->table('users')
                 ->where('id', (int) $owner['id'])

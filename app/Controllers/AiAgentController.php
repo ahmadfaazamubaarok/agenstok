@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Enums\UserRole;
 use App\Libraries\AgentPlanService;
 use App\Libraries\AiActionService;
 use App\Libraries\AiChatHistoryService;
@@ -418,7 +419,9 @@ class AiAgentController extends BaseController
                 ->getResultArray();
         }
 
-        $pending = (new \App\Libraries\AgentProposalService())->listPending($tenantId, 50);
+        // Usulan dan aktivitas mencakup semua gudang, jadi hanya untuk owner (sama seperti /agent/inbox).
+        $isOwner = session()->get('auth_role') === UserRole::OWNER;
+        $pending = $isOwner ? (new \App\Libraries\AgentProposalService())->listPending($tenantId, 50) : [];
         $counts  = ['restock' => 0, 'anomaly' => 0, 'dead_stock' => 0, 'total' => count($pending)];
         foreach ($pending as $p) {
             $k = (string) ($p['kind'] ?? '');
@@ -427,8 +430,8 @@ class AiAgentController extends BaseController
             }
         }
 
-        $lastRun = (new \App\Libraries\AgentBriefingService(null, false))->lastRun($tenantId);
-        $events  = (new \App\Libraries\AgentActivityService())->list($tenantId, 'all', 1, 5)['items'];
+        $lastRun = $isOwner ? (new \App\Libraries\AgentBriefingService(null, false))->lastRun($tenantId) : null;
+        $events  = $isOwner ? (new \App\Libraries\AgentActivityService())->list($tenantId, 'all', 1, 5)['items'] : [];
 
         return $this->response->setJSON([
             'ok'             => true,

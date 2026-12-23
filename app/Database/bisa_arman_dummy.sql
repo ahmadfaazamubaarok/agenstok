@@ -11,7 +11,7 @@ SET @tenant_id = LAST_INSERT_ID();
 
 -- 2. Owner Arman
 INSERT INTO `users` (`uuid`, `tenant_id`, `role`, `name`, `email`, `password_hash`, `must_change_password`, `is_active`, `created_at`, `updated_at`) VALUES
-(UUID(), @tenant_id, "owner", "Arman", "arman@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 0, 1, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
+(UUID(), @tenant_id, "owner", "Arman", "arman@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 1, 1, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
 SET @owner_id = LAST_INSERT_ID();
 
 -- 3. Satuan Default
@@ -37,10 +37,10 @@ SET @wh_bandung = LAST_INSERT_ID();
 
 -- 5. Admin Gudang (2 admin memegang 5 gudang) & Permission
 INSERT INTO `users` (`uuid`, `tenant_id`, `role`, `name`, `email`, `password_hash`, `must_change_password`, `is_active`, `created_by`, `created_at`, `updated_at`) VALUES
-(UUID(), @tenant_id, "warehouse_admin", "Admin Sleman-Barsa-Purworejo", "admin.jateng@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 0, 1, @owner_id, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
+(UUID(), @tenant_id, "warehouse_admin", "Admin Sleman-Barsa-Purworejo", "admin.jateng@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 1, 1, @owner_id, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
 SET @admin_1 = LAST_INSERT_ID();
 INSERT INTO `users` (`uuid`, `tenant_id`, `role`, `name`, `email`, `password_hash`, `must_change_password`, `is_active`, `created_by`, `created_at`, `updated_at`) VALUES
-(UUID(), @tenant_id, "warehouse_admin", "Admin Tangerang-Bandung", "admin.jabar@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 0, 1, @owner_id, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
+(UUID(), @tenant_id, "warehouse_admin", "Admin Tangerang-Bandung", "admin.jabar@bisa.test", "$2y$10$eeeaVcvS/iWo1VKqG0VvrO6YIhMuRb0SK/7XTEqfMX2aCgDcP/nLG", 1, 1, @owner_id, "2026-12-04 01:00:00", "2026-12-04 01:00:00");
 SET @admin_2 = LAST_INSERT_ID();
 
 INSERT INTO `user_permissions` (`tenant_id`, `user_id`, `permission_key`) VALUES

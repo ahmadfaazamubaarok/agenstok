@@ -144,6 +144,10 @@ final class RestockRecommendationTest extends CIUnitTestCase
 
         $res = (new StockService())->post($this->ownerId, $type, $this->warehouseId, $items, ['transaction_date' => $date], $this->tenantId);
         $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        if ($daysAgo > 0) {
+            // Riwayat dicatat pada harinya (pukul 10.00 WIB), bukan semuanya hari ini.
+            $this->db->table('stock_transactions')->where('id', (int) $res['transaction_id'])->update(['created_at' => $date . ' 03:00:00']);
+        }
 
         return (int) $res['transaction_id'];
     }
@@ -594,5 +598,151 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $this->assertFalse($res['ok']);
         $this->assertStringContainsString('tidak mencukupi', (string) $res['error']);
         $this->assertSame('10.000', $this->stockOf('A'));
+    }
+
+    /**
+     * Dua penerimaan bersamaan: proses lain menyelesaikan penerimaan setelah PO dibaca, sebelum diklaim.
+     */
+    public function testConcurrentReceiveCannotExceedOrder(): void
+    {
+        $svc = new PurchaseOrderService();
+        $po  = $svc->create($this->ownerId, $this->tenantId, $this->warehouseId, [['product_id' => $this->products['A'], 'qty' => 40]]);
+
+        $rival = function () use ($svc, $po): void {
+            $this->assertTrue($svc->receive($this->ownerId, $this->tenantId, $po['uuid'], [$this->products['A'] => '40'])['ok']);
+        };
+        $permissions = new class ($rival) extends PermissionService {
+            public function __construct(private ?\Closure $rival)
+            {
+            }
+
+            public function hasPermission(int $userId, string $permissionKey, ?int $tenantId = null): bool
+            {
+                if ($this->rival !== null) {
+                    [$rival, $this->rival] = [$this->rival, null];
+                    $rival();
+                }
+
+                return parent::hasPermission($userId, $permissionKey, $tenantId);
+            }
+        };
+
+        $late = (new PurchaseOrderService($permissions))->receive($this->ownerId, $this->tenantId, $po['uuid'], [$this->products['A'] => '40']);
+        $this->assertFalse($late['ok']);
+        $this->assertSame('50.000', $this->stockOf('A'));
+    }
+
+    public function testReceiveReleasesClaimWhenStockPostingThrows(): void
+    {
+        $svc = new PurchaseOrderService();
+        $po  = $svc->create($this->ownerId, $this->tenantId, $this->warehouseId, [['product_id' => $this->products['A'], 'qty' => 40]]);
+
+        // Panggilan pertama dari receive(), kedua dari StockService::post().
+        $permissions = new class () extends PermissionService {
+            private int $calls = 0;
+
+            public function hasPermission(int $userId, string $permissionKey, ?int $tenantId = null): bool
+            {
+                if (++$this->calls > 1) {
+                    throw new \RuntimeException('Database terputus');
+                }
+
+                return parent::hasPermission($userId, $permissionKey, $tenantId);
+            }
+        };
+
+        try {
+            (new PurchaseOrderService($permissions))->receive($this->ownerId, $this->tenantId, $po['uuid'], [$this->products['A'] => '40']);
+            $this->fail('Exception harus diteruskan.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Database terputus', $e->getMessage());
+        }
+
+        $retry = $svc->receive($this->ownerId, $this->tenantId, $po['uuid'], [$this->products['A'] => '40']);
+        $this->assertTrue($retry['ok'], (string) ($retry['error'] ?? ''));
+        $this->assertSame('50.000', $this->stockOf('A'));
+    }
+
+    public function testProposalCanOnlyBeClaimedOnce(): void
+    {
+        (new AgentBriefingService(null, false))->run($this->tenantId, 'manual');
+        $proposals = new AgentProposalService();
+        $id        = (int) $this->db->table('agent_proposals')->where('tenant_id', $this->tenantId)->where('kind', 'restock')->get()->getRowArray()['id'];
+
+        $claim = self::getPrivateMethodInvoker($proposals, 'claimDecided');
+        $this->assertTrue($claim($this->tenantId, $id, $this->ownerId, AgentProposalService::STATUS_APPROVED, '', null));
+        $this->assertFalse($claim($this->tenantId, $id, $this->ownerId, AgentProposalService::STATUS_APPROVED, '', null));
+    }
+
+    public function testAiDraftCanOnlyBeConfirmedOnce(): void
+    {
+        $draft = (new AiToolRegistry())->execute('prepare_stock_transaction', [
+            'type'         => 'in',
+            'warehouse_id' => $this->warehouseId,
+            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $token   = (string) $draft['pending_action']['token'];
+        $actions = new AiActionService();
+
+        $this->assertTrue($actions->resolve($this->ownerId, $this->tenantId, $token, 'confirm')['ok']);
+        $this->assertFalse($actions->resolve($this->ownerId, $this->tenantId, $token, 'confirm')['ok']);
+        $this->assertSame('15.000', $this->stockOf('A'));
+    }
+
+    public function testArchiveRejectedWhilePurchaseOrderIsOpen(): void
+    {
+        $this->db->table('warehouse_stocks')->where('tenant_id', $this->tenantId)->update(['quantity' => 0]);
+        $svc = new PurchaseOrderService();
+        $po  = $svc->create($this->ownerId, $this->tenantId, $this->warehouseId, [['product_id' => $this->products['A'], 'qty' => 5]]);
+
+        $products   = new \App\Libraries\ProductService();
+        $warehouses = new \App\Libraries\WarehouseService();
+        $this->assertSame(lang('Catalog.productArchiveHasOpenOrder'), $products->archive($this->products['A'], $this->ownerId)['error'] ?? null);
+        $this->assertSame(lang('Catalog.warehouseArchiveHasOpenOrder'), $warehouses->archive($this->warehouseId, $this->ownerId)['error'] ?? null);
+        $this->assertTrue($products->archive($this->products['B'], $this->ownerId)['ok'], 'Produk tanpa pesanan terbuka tetap bisa diarsipkan.');
+
+        $svc->cancel($this->ownerId, $this->tenantId, $po['uuid']);
+        $this->assertTrue($products->archive($this->products['A'], $this->ownerId)['ok']);
+        $this->assertTrue($warehouses->archive($this->warehouseId, $this->ownerId)['ok']);
+    }
+
+    public function testAnomalyCatchesBackdatedOutAndAdjustment(): void
+    {
+        // Dicatat hari ini tetapi tanggalnya dimundurkan 10 hari.
+        $out = (new StockService())->post($this->ownerId, 'out', $this->warehouseId, [['product_id' => $this->products['C'], 'quantity' => '50']], [
+            'transaction_date' => (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->modify('-10 days')->format('Y-m-d'),
+        ], $this->tenantId);
+        $this->assertTrue($out['ok'], (string) ($out['error'] ?? ''));
+        $adj = (new StockService())->post($this->ownerId, 'adjustment', $this->warehouseId, [['product_id' => $this->products['C'], 'counted_qty' => '7']], ['reason' => 'stock_opname'], $this->tenantId);
+        $this->assertTrue($adj['ok'], (string) ($adj['error'] ?? ''));
+
+        (new AgentBriefingService(null, false))->run($this->tenantId, 'manual');
+        $anomalies = array_filter((new AgentProposalService())->listPending($this->tenantId), static fn (array $p): bool => $p['kind'] === 'anomaly');
+        $numbers   = array_map(static fn (array $p): string => $p['payload']['transaction_no'], array_values($anomalies));
+        sort($numbers);
+        $this->assertSame([$adj['transaction_no'], $out['transaction_no']], $numbers);
+    }
+
+    public function testOfficeStateHidesProposalsFromWarehouseAdmin(): void
+    {
+        (new AgentBriefingService(null, false))->run($this->tenantId, 'manual');
+
+        $state = function (int $userId, string $role): array {
+            session()->set(['auth_user_id' => $userId, 'auth_role' => $role]);
+            $ctrl = new \App\Controllers\AiAgentController();
+            $ctrl->initController(Services::request(null, false), Services::response(null, false), Services::logger());
+
+            return json_decode((string) $ctrl->officeState()->getBody(), true);
+        };
+
+        $owner = $state($this->ownerId, UserRole::OWNER);
+        $this->assertGreaterThan(0, $owner['pending_counts']['total']);
+        $this->assertNotEmpty($owner['recent_events']);
+
+        $admin = $state($this->adminId, UserRole::WAREHOUSE_ADMIN);
+        $this->assertTrue($admin['ok']);
+        $this->assertSame(0, $admin['pending_counts']['total']);
+        $this->assertNull($admin['last_run']);
+        $this->assertSame([], $admin['recent_events']);
     }
 }

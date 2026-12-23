@@ -787,7 +787,7 @@ class AiToolRegistry
             '———',
         ];
         $lines = array_values(array_filter($lines, static fn ($l) => $l !== null));
-        foreach (array_slice(explode("\n", $message), 0, 14) as $ln) {
+        foreach (explode("\n", $message) as $ln) {
             $lines[] = $ln === '' ? ' ' : $ln;
         }
 

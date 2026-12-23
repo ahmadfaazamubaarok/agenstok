@@ -260,11 +260,10 @@ class AgentBriefingService
             return;
         }
 
-        $db        = Database::connect();
-        $since     = gmdate('Y-m-d H:i:s', time() - 86400);
-        $yesterday = (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->modify('-1 day')->format('Y-m-d');
+        $db     = Database::connect();
+        $since  = gmdate('Y-m-d H:i:s', time() - 86400);
         $recent = $db->table('stock_transaction_items i')
-            ->select('t.id AS tx_id, t.uuid AS tx_uuid, t.transaction_no, t.warehouse_id, t.created_at, i.product_id, -i.qty_change AS qty, p.name AS product_name, u.name AS unit_name, w.name AS warehouse_name, cu.name AS creator_name', false)
+            ->select('t.id AS tx_id, t.uuid AS tx_uuid, t.transaction_no, t.type, t.transaction_date, t.warehouse_id, t.created_at, i.product_id, -i.qty_change AS qty, p.name AS product_name, u.name AS unit_name, w.name AS warehouse_name, cu.name AS creator_name', false)
             ->join('stock_transactions t', 't.tenant_id = i.tenant_id AND t.id = i.transaction_id')
             ->join('products p', 'p.tenant_id = i.tenant_id AND p.id = i.product_id')
             ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
@@ -272,10 +271,11 @@ class AgentBriefingService
             ->join('users cu', 'cu.id = t.created_by', 'left')
             ->where('i.tenant_id', $tenantId)
             ->whereIn('t.warehouse_id', $warehouseIds)
-            ->where('t.type', TransactionType::OUT)
+            // Waktu pencatatan (created_at) yang dipakai, bukan tanggal transaksi yang diisi pengguna.
+            ->whereIn('t.type', [TransactionType::OUT, TransactionType::ADJUSTMENT])
+            ->where('i.qty_change <', 0)
             ->where('t.status', TransactionStatus::POSTED)
             ->where('t.created_at >=', $since)
-            ->where('t.transaction_date >=', $yesterday)
             ->get()
             ->getResultArray();
 
@@ -312,8 +312,10 @@ class AgentBriefingService
             $qty = (float) $row['qty'];
 
             // Rata-rata harian 30 hari sebelumnya, tanpa transaksi yang sedang diperiksa.
-            $histTotal = ($groupTotals[(int) $row['warehouse_id'] . ':' . (int) $row['product_id']] ?? 0.0)
-                - ($txProductQty[(int) $row['tx_id'] . ':' . (int) $row['product_id']] ?? 0.0);
+            $histTotal = $groupTotals[(int) $row['warehouse_id'] . ':' . (int) $row['product_id']] ?? 0.0;
+            if ($row['type'] === TransactionType::OUT && $row['transaction_date'] >= $periodFrom) {
+                $histTotal -= $txProductQty[(int) $row['tx_id'] . ':' . (int) $row['product_id']] ?? 0.0;
+            }
             $avg = $histTotal / 30;
 
             $createdWib = (new DateTimeImmutable($row['created_at'] . ' UTC'))->setTimezone($tz);

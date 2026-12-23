@@ -213,6 +213,8 @@ final class TenantProvisioningTest extends CIUnitTestCase
         $this->assertSame('standard', $detail['tenant']['plan']);
         $this->assertSame('Owner Baru', $detail['owner']['name']);
         $this->assertSame('baru@test.com', $detail['owner']['email']);
+        $version = $this->db->table('users')->select('session_version')->where('tenant_id', $tenantId)->where('role', 'owner')->get()->getRowArray()['session_version'];
+        $this->assertSame(2, (int) $version, 'Ganti password owner harus memutus sesi lama.');
 
         TenantContext::setTenant($detail['tenant'], 'toko-baru.localhost');
         $login = (new AuthService())->attemptLogin('baru@test.com', 'NewPassword123!', '127.0.0.12');

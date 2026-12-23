@@ -202,6 +202,7 @@ class TenantController extends BaseController
             'owner_id'         => (int) $owner['id'],
             'super_admin_id'   => $superId,
             'super_admin_name' => $superName,
+            'super_admin_session_version' => session()->get('auth_session_version'),
         ], 60);
 
         $tenantCfg = config(TenantConfig::class);

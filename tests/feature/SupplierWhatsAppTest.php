@@ -240,6 +240,10 @@ final class SupplierWhatsAppTest extends CIUnitTestCase
         $this->assertNull($svc->receive($this->tenantId, '6289999999999', 'Chat pribadi', 'IN-2', $noAi), 'Nomor bukan supplier tidak disimpan.');
         $this->assertNull($svc->receive($this->otherTenantId, '6281200000001', 'Tenant lain', 'IN-3', $noAi), 'Supplier tenant lain tidak cocok.');
 
+        $old = $this->supplier('Supplier Lama', '081200000009');
+        $this->db->table('suppliers')->where('id', $old)->update(['archived_at' => gmdate('Y-m-d H:i:s')]);
+        $this->assertNull($svc->receive($this->tenantId, '6281200000009', 'Halo', 'IN-4', $noAi), 'Supplier yang diarsipkan tidak cocok.');
+
         $this->assertSame(1, $svc->unreadCount($this->tenantId));
         $thread = $svc->thread($this->tenantId, null, (int) $po['id']);
         $this->assertSame(['out', 'in'], array_column($thread, 'direction'));
@@ -284,6 +288,9 @@ final class SupplierWhatsAppTest extends CIUnitTestCase
         $draft = $registry->execute('prepare_supplier_message', ['supplier_id' => $sid, 'message' => 'Apakah kopi ready?'], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $this->assertSame('supplier_message', $draft['pending_action']['action_type']);
         $this->assertSame(0, $this->db->table('supplier_messages')->countAllResults(), 'Belum ada pesan sebelum dikonfirmasi.');
+
+        $long = $registry->execute('prepare_supplier_message', ['supplier_id' => $sid, 'message' => implode("\n", array_map(static fn (int $i): string => 'Baris ' . $i, range(1, 30)))], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertContains('Baris 30', $long['pending_action']['summary_lines'], 'Seluruh isi pesan harus terlihat sebelum dikonfirmasi.');
 
         // Tanpa gateway (tidak dikonfigurasi di test): konfirmasi menghasilkan tautan wa.me.
         $res = (new AiActionService())->resolve($this->ownerId, $this->tenantId, $draft['pending_action']['token'], 'confirm');

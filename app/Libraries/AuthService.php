@@ -11,6 +11,8 @@ class AuthService
 {
     public const MAX_LOGIN_ATTEMPTS    = 5;
     public const MAX_IP_LOGIN_ATTEMPTS = 20;
+    /** Batas se-akun dari semua IP; longgar agar satu orang tidak bisa mengunci akun orang lain. */
+    public const MAX_ACCOUNT_LOGIN_ATTEMPTS = 50;
     public const THROTTLE_SECONDS      = 60;
 
     private UserModel $users;
@@ -34,7 +36,8 @@ class AuthService
 
         if (
             ! $throttler->check($ipThrottleKey, self::MAX_IP_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
-            || ! $throttler->check($acctThrottleKey, self::MAX_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+            || ! $throttler->check($acctThrottleKey . '_' . md5($ipAddress), self::MAX_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+            || ! $throttler->check($acctThrottleKey, self::MAX_ACCOUNT_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
         ) {
             $this->logger->log('auth.login_throttled', 'user', null, [
                 'email' => $normalizedEmail,
@@ -270,6 +273,9 @@ class AuthService
             'auth_user_name',
             'auth_must_change_password',
             'auth_session_version',
+            'impersonator_id',
+            'impersonator_name',
+            'impersonator_session_version',
         ]);
 
         if (ENVIRONMENT !== 'testing') {

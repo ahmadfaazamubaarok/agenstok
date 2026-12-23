@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Enums\UserRole;
 use App\Libraries\AuthService;
 use App\Libraries\TenantContext;
 use App\Models\UserModel;
@@ -41,13 +42,27 @@ class AuthFilter implements FilterInterface
             return redirect()->to('/login')->with('error', lang('Auth.accountInactive'));
         }
 
-        if ($session->get('impersonator_id') === null) {
+        $impersonatorId = $session->get('impersonator_id');
+        if ($impersonatorId === null) {
             $sessionVersion = $session->get('auth_session_version');
             $userVersion    = (int) ($user['session_version'] ?? 1);
             if ($sessionVersion !== null && (int) $sessionVersion !== $userVersion) {
                 (new AuthService())->logout();
 
                 return redirect()->to('/login')->with('error', 'Sesi Anda telah berakhir karena kata sandi diubah. Silakan login kembali.');
+            }
+        } else {
+            $super = (new UserModel())
+                ->where('id', (int) $impersonatorId)
+                ->where('tenant_id IS NULL', null, false)
+                ->where('role', UserRole::SUPER_ADMIN)
+                ->where('is_active', 1)
+                ->first();
+            $superVersion = $session->get('impersonator_session_version');
+            if ($super === null || ($superVersion !== null && (int) $superVersion !== (int) $super['session_version'])) {
+                (new AuthService())->logout();
+
+                return redirect()->to('/login')->with('error', 'Sesi impersonate telah berakhir. Silakan login kembali.');
             }
         }
 

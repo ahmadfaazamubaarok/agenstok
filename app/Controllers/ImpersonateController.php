@@ -52,6 +52,7 @@ class ImpersonateController extends BaseController
             'auth_must_change_password' => false,
             'impersonator_id'           => (int) $handoff['super_admin_id'],
             'impersonator_name'         => (string) $handoff['super_admin_name'],
+            'impersonator_session_version' => $handoff['super_admin_session_version'] ?? null,
         ]);
 
         return redirect()->to('/dashboard');
@@ -80,7 +81,6 @@ class ImpersonateController extends BaseController
             );
         }
 
-        $session->remove(['impersonator_id', 'impersonator_name']);
         (new AuthService())->logout();
 
         $tenantCfg  = config(TenantConfig::class);

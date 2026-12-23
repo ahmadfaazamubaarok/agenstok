@@ -318,6 +318,12 @@ class AuthController extends BaseController
     {
         $rawHost = strtolower(trim((string) ($this->request->getServer('HTTP_HOST') ?: $this->request->getHeaderLine('Host'))));
         if ($rawHost !== '') {
+            // Port di header Host diisi pengirim; di production hanya port dari app.baseURL yang dipercaya.
+            $port = parse_url('http://' . $rawHost, PHP_URL_PORT);
+            if (ENVIRONMENT === 'production' && $port !== parse_url((string) env('app.baseURL'), PHP_URL_PORT)) {
+                return preg_replace('/:\d+$/', '', $rawHost);
+            }
+
             return $rawHost;
         }
 

@@ -189,6 +189,13 @@ class KopiBongkarDummySeeder extends Seeder
                     $postedCount++;
                 }
             }
+
+            // Waktu catat ikut tanggal transaksi agar data dummy tidak dianggap janggal oleh agen.
+            if ($res['ok'] && $daysAgo > 0) {
+                $this->db->table('stock_transactions')
+                    ->where('id', $res['transaction_id'])
+                    ->update(['created_at' => $txDate . ' 03:00:00']);
+            }
         }
 
         TenantContext::reset();

@@ -515,7 +515,7 @@ class ArticleRenderer
         $text = preg_replace('/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $text) ?? $text;
         $text = preg_replace('/__([^_]+)__/', '<strong>$1</strong>', $text) ?? $text;
         $text = preg_replace('/(?<!\*)\*([^*]+)\*(?!\*)/', '<em>$1</em>', $text) ?? $text;
-        $text = preg_replace('/(?<!_)_([^_]+)_(?!_)/', '<em>$1</em>', $text) ?? $text;
+        $text = preg_replace('/(?<!\w)_([^_]+)_(?!\w)/u', '<em>$1</em>', $text) ?? $text;
         $text = preg_replace('/~~([^~]+)~~/', '<del>$1</del>', $text) ?? $text;
 
         // Kembalikan placeholder

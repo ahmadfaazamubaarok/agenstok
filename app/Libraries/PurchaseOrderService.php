@@ -328,10 +328,16 @@ class PurchaseOrderService
         }
 
         $note = trim($notes);
-        $res  = (new StockService($this->permissions))->post($userId, TransactionType::IN, (int) $po['warehouse_id'], $stockItems, [
-            'reference_no' => $po['po_no'],
-            'notes'        => 'Penerimaan ' . $po['po_no'] . ($note !== '' ? ' — ' . $note : ''),
-        ], $tenantId);
+        try {
+            $res = (new StockService($this->permissions))->post($userId, TransactionType::IN, (int) $po['warehouse_id'], $stockItems, [
+                'reference_no' => $po['po_no'],
+                'notes'        => 'Penerimaan ' . $po['po_no'] . ($note !== '' ? ' — ' . $note : ''),
+            ], $tenantId);
+        } catch (Throwable $e) {
+            $this->revertReceivedClaims($tenantId, (int) $po['id'], $claimed);
+
+            throw $e;
+        }
         if (! ($res['ok'] ?? false)) {
             $this->revertReceivedClaims($tenantId, (int) $po['id'], $claimed);
 
@@ -507,6 +513,20 @@ class PurchaseOrderService
         }
 
         return $map;
+    }
+
+    /**
+     * Masih ada pesanan terbuka dengan sisa barang untuk produk atau gudang ini?
+     */
+    public function hasOpenOrder(int $tenantId, string $column, int $id): bool
+    {
+        return Database::connect()->table('purchase_order_items i')
+            ->join('purchase_orders po', 'po.id = i.purchase_order_id')
+            ->where('po.tenant_id', $tenantId)
+            ->where($column, $id)
+            ->whereIn('po.status', self::OPEN_STATUSES)
+            ->where('i.ordered_qty > i.received_qty', null, false)
+            ->countAllResults() > 0;
     }
 
     public function countOpen(int $userId, int $tenantId): int

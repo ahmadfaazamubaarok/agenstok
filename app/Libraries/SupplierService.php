@@ -132,7 +132,7 @@ class SupplierService
         $row = Database::connect()->table('suppliers')
             ->where('tenant_id', $tenantId)
             ->where('phone', $norm)
-            ->orderBy('archived_at IS NULL', 'DESC', false)
+            ->where('archived_at IS NULL', null, false)
             ->get(1)
             ->getRowArray();
 

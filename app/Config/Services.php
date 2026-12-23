@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use App\HTTP\RedirectResponse;
 use CodeIgniter\Config\BaseService;
 
 /**
@@ -29,4 +30,16 @@ class Services extends BaseService
      *     return new \CodeIgniter\Example();
      * }
      */
+
+    public static function redirectresponse(?App $config = null, bool $getShared = true)
+    {
+        if ($getShared) {
+            return static::getSharedInstance('redirectresponse', $config);
+        }
+
+        $response = new RedirectResponse($config ?? config(App::class));
+        $response->setProtocolVersion(static::request()->getProtocolVersion());
+
+        return $response;
+    }
 }

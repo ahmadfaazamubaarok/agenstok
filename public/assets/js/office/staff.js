@@ -78,7 +78,6 @@ export async function buildStaff(ctx, homes) {
         let model;
         let mixer = null;
         const actions = {};
-        const face = null;
         const gltf = models[role];
         let workRig = null;
 
@@ -151,10 +150,10 @@ export async function buildStaff(ctx, homes) {
         const { labelEl, bubbleEl } = makeLabel(info.name, info.bubble);
 
         const s = {
-            role, info, root, model, mixer, actions, face, ring, labelEl, bubbleEl, workRig, sitSpot: null, work: 0, atDesk: false,
+            role, info, root, model, mixer, actions, ring, labelEl, bubbleEl, workRig, sitSpot: null, work: 0, atDesk: false,
             home, path: [], faceRot: home.rot, talking: false,
             base: null, emoteAction: null, emoteTimer: 0,
-            seated: false, sitBlend: 0, expression: { Surprised: 0, Sad: 0 }, exprTarget: { Surprised: 0, Sad: 0 },
+            seated: false, sitBlend: 0,
             task: info.bubble, lastTasks: []
         };
         if (mixer) {
@@ -222,7 +221,6 @@ export async function buildStaff(ctx, homes) {
         s.sitSpot = opts && opts.sit ? { x, z } : null;
         setBubble(s, bubble);
         s.talking = !!talking;
-        s.exprTarget.Surprised = talking ? 0.35 : 0;
         const atHome = Math.abs(x - s.home.x) < 0.05 && Math.abs(z - s.home.z) < 0.05;
         s.goingHome = atHome;
         s.faceRot = faceTo ? Math.atan2(faceTo[0] - x, faceTo[1] - z) : (atHome ? s.home.rot : null);
@@ -239,13 +237,6 @@ export async function buildStaff(ctx, homes) {
         const s = staff[role];
         if (!s) return;
         moveStaff(role, s.home.x, s.home.z, bubble || s.info.bubble, false);
-    }
-
-    function setMood(role, mood) {
-        const s = staff[role];
-        if (!s) return;
-        s.exprTarget.Sad = mood === 'sad' ? 1 : 0;
-        s.exprTarget.Surprised = mood === 'surprised' ? 1 : (s.talking ? 0.35 : 0);
     }
 
     const labelPos = new THREE.Vector3();
@@ -291,14 +282,6 @@ export async function buildStaff(ctx, homes) {
                 if (s.emoteTimer <= 0) endEmote(s);
             }
 
-            if (s.face) {
-                const dict = s.face.morphTargetDictionary;
-                const talkPulse = s.talking && !moving ? (Math.sin(t * 9 + s.root.id) * 0.5 + 0.5) * 0.4 : 0;
-                ['Surprised', 'Sad'].forEach((k) => {
-                    s.expression[k] += (s.exprTarget[k] - s.expression[k]) * Math.min(1, dt * 4);
-                    if (dict[k] !== undefined) s.face.morphTargetInfluences[dict[k]] = Math.min(1, s.expression[k] + (k === 'Surprised' ? talkPulse : 0));
-                });
-            }
             if (s.mixer) s.mixer.update(dt);
 
             // Bekerja di meja: badan condong ke layar, kepala sedikit menunduk membaca, sesekali menoleh.
@@ -349,5 +332,5 @@ export async function buildStaff(ctx, homes) {
         if (s) setBubble(s, text);
     }
 
-    return { staff, moveStaff, sendHome, emote, setMood, say, tick, pick, hasModel: Object.values(models).some(Boolean), sitOffset: SIT_OFFSET };
+    return { staff, moveStaff, sendHome, emote, say, tick, pick, hasModel: Object.values(models).some(Boolean), sitOffset: SIT_OFFSET };
 }

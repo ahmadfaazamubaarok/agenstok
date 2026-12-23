@@ -143,6 +143,10 @@ class WarehouseService
             return ['ok' => false, 'error' => lang('Catalog.warehouseArchiveHasStock')];
         }
 
+        if ((new PurchaseOrderService())->hasOpenOrder((int) $existing['tenant_id'], 'po.warehouse_id', $id)) {
+            return ['ok' => false, 'error' => lang('Catalog.warehouseArchiveHasOpenOrder')];
+        }
+
         (new WarehouseModel())->update($id, [
             'archived_at' => gmdate('Y-m-d H:i:s'),
             'is_active'   => 0,

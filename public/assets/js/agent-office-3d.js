@@ -262,7 +262,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
 
     function resetAll() {
         if (meetingBusy) return;
-        Object.keys(staff).forEach((role) => { team.sendHome(role); team.setMood(role, null); });
+        Object.keys(staff).forEach((role) => { team.sendHome(role); });
         setOfficeStatus('', 'Kantor Agen 3D Siaga', 'Seret untuk putar kamera, scroll untuk zoom · klik staf untuk melihat tugasnya');
         if (autoFocused) resetCamera();
     }
@@ -486,7 +486,6 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
                 scheduleReset(3000);
             } else {
                 setOfficeStatus('', 'Rapat Gagal', body.error || 'Gagal menjalankan rapat agen.');
-                team.setMood('manager', 'sad');
                 meetingBusy = false;
                 scheduleReset(2500);
             }
@@ -590,7 +589,6 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         } else {
             fs.notify(false);
         }
-        if (d.status === 'failed' && planActor) team.setMood(planActor, 'sad');
     }
 
     function celebratePlan(d) {
@@ -810,7 +808,6 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
             if (resetTimer) clearTimeout(resetTimer);
             setOfficeStatus('is-busy', 'Manajer Memproses Perintah', 'Menganalisis permintaan dan menugaskan staf...');
             moveStaff('manager', mh.x, mh.z, 'Terima perintah...', true);
-            team.setMood('manager', 'surprised');
             return;
         }
         if (d.type === 'plan:proposed') {
@@ -854,10 +851,8 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         }
 
         if (d.type === 'chat:reply') {
-            team.setMood('manager', null);
             if (!d.ok) {
                 team.sendHome('manager', 'Coba lagi ya');
-                team.setMood('manager', 'sad');
                 scheduleReset(3500);
                 return;
             }

@@ -177,6 +177,10 @@ class ProductService
             return ['ok' => false, 'error' => lang('Catalog.productArchiveHasStock')];
         }
 
+        if ((new PurchaseOrderService())->hasOpenOrder((int) $existing['tenant_id'], 'i.product_id', $id)) {
+            return ['ok' => false, 'error' => lang('Catalog.productArchiveHasOpenOrder')];
+        }
+
         (new ProductModel())->update($id, ['archived_at' => gmdate('Y-m-d H:i:s')]);
         $this->logger->log('product.archived', 'product', $id, [], null, $actorUserId);
 
