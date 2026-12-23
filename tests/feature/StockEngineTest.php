@@ -8,6 +8,7 @@ use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Enums\UserRole;
 use App\Libraries\CategoryService;
+use App\Libraries\PermissionService;
 use App\Libraries\ProductService;
 use App\Libraries\StockService;
 use App\Libraries\TenantContext;
@@ -39,6 +40,7 @@ final class StockEngineTest extends CIUnitTestCase
     {
         parent::setUp();
         TenantContext::reset();
+        PermissionService::clearCache();
         session()->destroy();
         Services::cache()->clean();
 
