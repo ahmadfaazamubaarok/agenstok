@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agenstok — Banyak Gudang, Satu Kendali</title>
-    <meta name="description" content="Agenstok adalah platform manajemen gudang dan inventori multi-owner: satu katalog terpusat, saldo stok terpisah per gudang, subdomain untuk setiap bisnis, dan ledger mutasi permanen.">
+    <meta name="description" content="Agenstok adalah platform manajemen gudang dan inventori multi-owner dengan Agen AI proaktif: satu katalog terpusat, saldo stok per gudang, ledger mutasi permanen, dan asisten WhatsApp.">
     <?= $this->include('partials/_pwa_head') ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +24,7 @@
         <a href="#beranda">Beranda</a>
         <a href="#usaha">Usaha</a>
         <a href="#fitur">Fitur</a>
+        <a href="#agen-ai">Agen AI</a>
         <a href="#paket">Paket</a>
         <a href="/docs">Dokumentasi</a>
     </nav>
@@ -203,6 +204,153 @@
         </div>
     </section>
 
+    <!-- Agen AI di WhatsApp (full-page alternating bubbles) -->
+    <section id="agen-ai" class="section section-wa-flow">
+        <div class="wa-wallpaper" aria-hidden="true"></div>
+        <div class="landing-container wa-flow-inner">
+            <h2 class="section-title section-title--center">
+                Agen AI di <span class="hl">WhatsApp</span>
+            </h2>
+
+            <?php $waTicks = '<svg class="wa-ticks" viewBox="0 0 18 11" width="16" height="10" aria-hidden="true"><path d="M1 5.8L4.3 9.1L11.2 1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.8 5.8L9.1 9.1L16 1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; ?>
+
+            <div class="wa-flow" id="waFlow" aria-label="Simulasi percakapan WhatsApp dengan Agen AI Agenstok">
+                <div class="wa-item wa-item--out" data-wa-reveal>
+                    <div class="wa-msg-row">
+                        <code class="wa-cmd">HUBUNGKAN 739204</code>
+                        <span class="wa-meta">08.12 <?= $waTicks ?></span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--in" data-wa-reveal>
+                    <strong>Nomor terverifikasi</strong>
+                    <div class="wa-msg-row">
+                        <p>Admin Gudang · Gudang Barat</p>
+                        <span class="wa-meta">08.12</span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--out" data-wa-reveal>
+                    <div class="wa-msg-row">
+                        <p>Cek stok gula aren di Gudang Barat</p>
+                        <span class="wa-meta">08.13 <?= $waTicks ?></span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--in" data-wa-reveal>
+                    <div class="wa-voice" aria-hidden="true">
+                        <span class="wa-play">▶</span>
+                        <span class="wa-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                        <span class="wa-dur">0.05</span>
+                    </div>
+                    <div class="wa-msg-row">
+                        <p>Stok <strong>Gula Aren</strong> saat ini <strong>18,5 kg</strong> (Tersedia)</p>
+                        <span class="wa-meta">08.13</span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--out" data-wa-reveal>
+                    <div class="wa-attachment">
+                        <span class="wa-att-icon" aria-hidden="true">IMG</span>
+                        <span class="wa-att-meta">
+                            <strong>nota-supplier.jpg</strong>
+                            <span>Catat ke Gudang Barat</span>
+                        </span>
+                    </div>
+                    <span class="wa-meta wa-meta--solo">08.14 <?= $waTicks ?></span>
+                </div>
+
+                <div class="wa-item wa-item--in" data-wa-reveal>
+                    <strong>Draf #4821 siap</strong>
+                    <div class="wa-msg-row">
+                        <p>Kopi Robusta <strong>+15 kg</strong> · Susu UHT <strong>+12 karton</strong></p>
+                        <span class="wa-meta">08.14</span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--out" data-wa-reveal>
+                    <div class="wa-msg-row">
+                        <code class="wa-cmd">YA</code>
+                        <span class="wa-meta">08.15 <?= $waTicks ?></span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--in" data-wa-reveal>
+                    <strong>✓ Tercatat ke ledger</strong>
+                    <div class="wa-msg-row">
+                        <p>Stok masuk #4821 tersimpan di Gudang Barat</p>
+                        <span class="wa-meta">08.15</span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--out" data-wa-reveal>
+                    <div class="wa-msg-row">
+                        <p>Buatkan rekap transaksi bulan ini dalam PDF dan Excel</p>
+                        <span class="wa-meta">08.16 <?= $waTicks ?></span>
+                    </div>
+                </div>
+
+                <div class="wa-item wa-item--in" data-wa-reveal>
+                    <div class="wa-file-list">
+                        <div class="wa-file wa-file--pdf">
+                            <span class="wa-file-badge">PDF</span>
+                            <span>rekap-transaksi-des.pdf</span>
+                        </div>
+                        <div class="wa-file wa-file--xls">
+                            <span class="wa-file-badge">XLSX</span>
+                            <span>data-transaksi-des.xlsx</span>
+                        </div>
+                    </div>
+                    <span class="wa-meta wa-meta--solo">08.16</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Kantor AI 3D (scroll-driven sky-to-office camera tour) -->
+    <section id="kantor-ai" class="section-office-tour" aria-label="Tur 3D Kantor Agen AI Agenstok">
+        <div class="office-tour-track" id="officeTourTrack">
+            <div class="office-tour-sticky">
+                <div class="office-tour-wrap" id="landingOfficeWrap">
+                    <canvas id="landingOfficeCanvas" class="office-tour-canvas" aria-label="Visualisasi 3D markas dan gudang Agen AI"></canvas>
+                    <div class="office-tour-sky" id="officeTourSky" aria-hidden="true"></div>
+                    <div class="office-tour-loading" id="landingOfficeLoading" role="status">Menyiapkan Kantor AI 3D…</div>
+                    <div class="office-tour-fallback" id="landingOfficeFallback" hidden>
+                        Perangkat ini belum mendukung WebGL untuk tampilan 3D Kantor AI.
+                    </div>
+                </div>
+
+                <div class="office-tour-overlay">
+                    <div class="office-tour-caps" aria-live="polite">
+                        <div class="office-tour-cap is-active">
+                            <h2 class="office-tour-title">Masuk ke <span class="hl">Kantor AI</span></h2>
+                            <p class="office-tour-sub">Di balik layar, ada tim agen yang terus bekerja.</p>
+                        </div>
+                        <div class="office-tour-cap">
+                            <h2 class="office-tour-title">Satu markas,<br><span class="hl">semua gudang</span></h2>
+                            <p class="office-tour-sub">Pantau kondisi stok dan aktivitas dalam satu ruang.</p>
+                        </div>
+                        <div class="office-tour-cap">
+                            <h2 class="office-tour-title">Ruang kerja <span class="hl">agen</span></h2>
+                            <p class="office-tour-sub">Menyiapkan draf restock, audit, dan laporan otomatis.</p>
+                        </div>
+                        <div class="office-tour-cap">
+                            <h2 class="office-tour-title">Area <span class="hl">gudang</span></h2>
+                            <p class="office-tour-sub">Setiap perubahan stok tetap menunggu persetujuan Anda.</p>
+                        </div>
+                    </div>
+
+                    <div class="office-tour-dots" aria-label="Pilih sudut kamera Kantor AI">
+                        <button type="button" class="office-tour-dot is-active" aria-label="Langit" aria-current="true" data-office-step="0"></button>
+                        <button type="button" class="office-tour-dot" aria-label="Overview markas" data-office-step="1"></button>
+                        <button type="button" class="office-tour-dot" aria-label="Ruang kerja agen" data-office-step="2"></button>
+                        <button type="button" class="office-tour-dot" aria-label="Area gudang" data-office-step="3"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Paket -->
     <section id="paket" class="section section-paket">
         <div class="landing-container">
@@ -218,10 +366,10 @@
                     <ul class="plan-list">
                         <li>Subdomain owner terisolasi</li>
                         <li>Katalog terpusat &amp; ledger stok</li>
-                        <li>Batas kuota gudang, user &amp; produk terukur</li>
-                        <li>Laporan</li>
+                        <li>Asisten AI berbasis draf konfirmasi</li>
+                        <li>Kuota gudang, user &amp; laporan terukur</li>
                     </ul>
-                    <!-- <a href="<?= esc($platformLoginUrl) ?>" class="plan-btn plan-btn--outline">3 Hari Gratis</a> -->
+                    <a href="<?= esc($platformLoginUrl) ?>" class="plan-btn plan-btn--outline">Gratis 7 Hari</a>
                 </article>
 
                 <article class="plan plan--standard">
@@ -229,11 +377,11 @@
                     <h3 class="plan-name">Produksi</h3>
                     <ul class="plan-list">
                         <li>Semua fitur paket Trial</li>
-                        <li>Kapasitas gudang &amp; tim fleksibel</li>
-                        <li>Reversal transaksi &amp; Activity Log penuh</li>
-                        <li>Pengelolaan status owner (Aktif / Tangguhkan)</li>
+                        <li>Rapat Agen proaktif &amp; Inbox Persetujuan</li>
+                        <li>WhatsApp Agen (nota, voice note &amp; PO)</li>
+                        <li>Opsi API key Gemini platform / sendiri</li>
                     </ul>
-                    <!-- <a href="<?= esc($platformLoginUrl) ?>" class="plan-btn plan-btn--dark">Rp 999.000 / bln</a> -->
+                    <a href="<?= esc($platformLoginUrl) ?>" class="plan-btn plan-btn--dark">Rp 249.000 / bln</a>
                 </article>
             </div>
         </div>
@@ -345,8 +493,8 @@
         <div class="landing-container">
             <div class="cta-panel">
                 <div>
-                    <h2 class="cta-title">Siap merapikan stok multi-gudang bisnis Anda?</h2>
-                    <p class="cta-sub">Aktifkan subdomain, susun katalog, dan mulai catat transaksi hari ini.</p>
+                    <h2 class="cta-title">Siap merapikan stok multi-gudang bersama Agen AI?</h2>
+                    <p class="cta-sub">Aktifkan subdomain, susun katalog, dan hubungkan agen gudang maupun WhatsApp Anda hari ini.</p>
                 </div>
                 <a href="<?= esc($platformLoginUrl) ?>" class="cta-btn">Masuk Platform</a>
             </div>
@@ -363,7 +511,7 @@
                     <img src="/assets/icons/logo-agenstok.svg" alt="" width="30" height="30" aria-hidden="true">
                     <span class="site-brand-word">Agenstok</span>
                 </a>
-                <p>Platform SaaS manajemen gudang dan inventori multi-owner dengan katalog terpusat dan ledger stok permanen.</p>
+                <p>Platform SaaS manajemen gudang dan inventori multi-owner dengan katalog terpusat, ledger stok permanen, dan Agen AI.</p>
             </div>
 
             <div>
@@ -371,6 +519,7 @@
                 <ul class="footer-links">
                     <li><a href="#usaha">Jenis Usaha</a></li>
                     <li><a href="#fitur">Dashboard</a></li>
+                    <li><a href="#agen-ai">Agen AI</a></li>
                     <li><a href="#paket">Paket Layanan</a></li>
                     <li><a href="#perangkat">Semua Perangkat</a></li>
                 </ul>
@@ -545,6 +694,48 @@
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     update();
+})();
+</script>
+
+<script>
+(function () {
+    var section = document.getElementById('agen-ai');
+    var items = Array.prototype.slice.call(document.querySelectorAll('[data-wa-reveal]'));
+    if (!section || !items.length) return;
+
+    if (
+        (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+        !('IntersectionObserver' in window)
+    ) {
+        section.classList.add('is-wa-active');
+        items.forEach(function (el) { el.classList.add('is-in'); });
+        return;
+    }
+
+    var bgObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+            section.classList.toggle('is-wa-active', entry.isIntersecting);
+        });
+    }, {
+        rootMargin: '-12% 0px -12% 0px',
+        threshold: 0.02
+    });
+    bgObserver.observe(section);
+
+    var bubbleObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-in');
+            } else if (entry.boundingClientRect.top > window.innerHeight * 0.55) {
+                entry.target.classList.remove('is-in');
+            }
+        });
+    }, {
+        rootMargin: '0px 0px -45% 0px',
+        threshold: 0
+    });
+
+    items.forEach(function (el) { bubbleObserver.observe(el); });
 })();
 </script>
 
@@ -786,6 +977,19 @@
     update();
 })();
 </script>
+
+<?php
+$officeImports = [
+    'three'         => '/assets/vendor/three/three.module.min.js',
+    'three/addons/' => '/assets/vendor/three/addons/',
+];
+foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
+    $url                 = '/assets/js/office/' . basename($file);
+    $officeImports[$url] = $url . '?v=' . filemtime($file);
+}
+?>
+<script type="importmap"><?= json_encode(['imports' => $officeImports], JSON_UNESCAPED_SLASHES) ?></script>
+<script type="module" src="/assets/js/landing-office-tour.js?v=<?= @filemtime(FCPATH . 'assets/js/landing-office-tour.js') ?: '1' ?>"></script>
 
 </body>
 </html>

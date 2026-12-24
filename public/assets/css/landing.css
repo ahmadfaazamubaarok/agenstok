@@ -830,6 +830,420 @@ body.landing-light {
   background-color: rgba(194, 239, 78, 0.18);
 }
 
+/* ---------- Agen AI di WhatsApp (full-page bubbles) ---------- */
+
+.section-wa-flow {
+  position: relative;
+  overflow-x: clip;
+  padding: clamp(120px, 14vw, 190px) 0 clamp(200px, 26vh, 300px);
+  background-color: #ffffff;
+}
+
+.wa-wallpaper {
+  position: absolute;
+  inset: 0;
+  background-color: #efeae2;
+  background-image: url('/assets/img/landing/wa-doodle-bg.svg');
+  background-repeat: repeat;
+  background-size: 320px 320px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 720ms ease;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+}
+
+.section-wa-flow.is-wa-active .wa-wallpaper {
+  opacity: 1;
+}
+
+.wa-flow-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.wa-flow {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(24px, 3.2vw, 38px);
+  max-width: 980px;
+  margin: clamp(48px, 6vw, 80px) auto 0;
+  padding: 0 16px;
+}
+
+.wa-item {
+  position: relative;
+  max-width: min(640px, 88%);
+  padding: clamp(18px, 2.2vw, 24px) clamp(22px, 2.6vw, 28px) clamp(15px, 1.9vw, 20px);
+  border-radius: 20px;
+  font-size: clamp(18px, 1.8vw, 23px);
+  line-height: 1.45;
+  color: #111b21;
+  box-shadow: 0 2px 4px rgba(11, 20, 26, 0.14);
+  opacity: 0;
+  transition: opacity 420ms ease,
+              transform 560ms cubic-bezier(0.34, 1.32, 0.64, 1);
+  will-change: opacity, transform;
+}
+
+.wa-item p {
+  margin: 0;
+}
+
+.wa-item strong {
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+.wa-msg-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wa-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 13.5px;
+  line-height: 1;
+  color: #667781;
+  white-space: nowrap;
+  padding-top: 4px;
+}
+
+.wa-meta--solo {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.wa-ticks {
+  width: 20px;
+  height: 12px;
+  color: #53bdeb;
+  flex-shrink: 0;
+}
+
+/* Outgoing (right, authentic WhatsApp green + top-right tail) */
+.wa-item--out {
+  align-self: flex-end;
+  background-color: #d9fdd3;
+  border-top-right-radius: 0;
+  transform-origin: top right;
+  transform: translate3d(24px, 26px, 0) scale(0.86);
+}
+
+.wa-item--out::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -13px;
+  width: 14px;
+  height: 18px;
+  background-color: #d9fdd3;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  filter: drop-shadow(1px 1px 0 rgba(11, 20, 26, 0.08));
+}
+
+/* Incoming (left, authentic WhatsApp white + top-left tail) */
+.wa-item--in {
+  align-self: flex-start;
+  background-color: #ffffff;
+  border-top-left-radius: 0;
+  transform-origin: top left;
+  transform: translate3d(-24px, 26px, 0) scale(0.86);
+}
+
+.wa-item--in::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -13px;
+  width: 14px;
+  height: 18px;
+  background-color: #ffffff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  filter: drop-shadow(-1px 1px 0 rgba(11, 20, 26, 0.08));
+}
+
+.wa-item.is-in {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.wa-cmd {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background-color: rgba(21, 15, 35, 0.09);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.wa-voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.wa-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: #150f23;
+  color: var(--lime);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.wa-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+}
+
+.wa-wave i {
+  display: block;
+  width: 4px;
+  border-radius: 3px;
+  background-color: rgba(21, 15, 35, 0.42);
+}
+
+.wa-wave i:nth-child(1),
+.wa-wave i:nth-child(8) { height: 9px; }
+.wa-wave i:nth-child(2),
+.wa-wave i:nth-child(6) { height: 18px; }
+.wa-wave i:nth-child(3),
+.wa-wave i:nth-child(5),
+.wa-wave i:nth-child(7) { height: 24px; }
+.wa-wave i:nth-child(4) { height: 13px; }
+
+.wa-dur {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.wa-attachment {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wa-att-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background-color: #150f23;
+  color: var(--lime);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.wa-att-meta strong {
+  display: block;
+  font-size: 0.95em;
+  line-height: 1.25;
+}
+
+.wa-att-meta span {
+  display: block;
+  font-size: 0.85em;
+  color: rgba(11, 16, 32, 0.68);
+}
+
+.wa-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wa-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(11, 16, 32, 0.08);
+  background-color: #ffffff;
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+.wa-file-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 46px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+
+.wa-file--pdf .wa-file-badge {
+  background-color: #dc2626;
+}
+
+.wa-file--xls .wa-file-badge {
+  background-color: #16a34a;
+}
+
+/* ---------- Kantor AI 3D (scroll tour) ---------- */
+
+.section-office-tour {
+  position: relative;
+  background-color: #ffffff;
+  scroll-margin-top: var(--site-nav-h);
+}
+
+.office-tour-track {
+  position: relative;
+  height: 1350vh;
+}
+
+.office-tour-sticky {
+  position: sticky;
+  top: var(--site-nav-h);
+  height: calc(100vh - var(--site-nav-h));
+  height: calc(100svh - var(--site-nav-h));
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+.office-tour-wrap {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(8% at 50% 50%);
+  -webkit-clip-path: circle(8% at 50% 50%);
+  will-change: clip-path;
+}
+
+.office-tour-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.office-tour-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(65% 45% at 72% 24%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(50% 35% at 24% 38%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, #7ec0f3 0%, #b7e0fb 52%, #efeae2 100%);
+  transition: opacity 220ms linear;
+}
+
+.office-tour-loading,
+.office-tour-fallback {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(11, 16, 32, 0.08);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-heading);
+  z-index: 3;
+}
+
+.office-tour-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  padding: clamp(28px, 4.5vw, 56px) 24px 24px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0) 38%);
+}
+
+.office-tour-caps {
+  display: grid;
+  text-align: center;
+  max-width: 720px;
+}
+
+.office-tour-cap {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 380ms ease, transform 460ms cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+
+.office-tour-cap.is-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.office-tour-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4.4vw, 56px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--ink-heading);
+}
+
+.office-tour-sub {
+  margin: 12px auto 0;
+  max-width: 480px;
+  font-size: clamp(15px, 1.35vw, 18px);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.office-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  pointer-events: auto;
+}
+
+.office-tour-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background-color: rgba(21, 15, 35, 0.24);
+  cursor: pointer;
+  transition: width 240ms ease, background-color 200ms ease;
+}
+
+.office-tour-dot.is-active {
+  width: 36px;
+  background-color: var(--ink-heading);
+}
+
 /* ---------- CTA ---------- */
 
 .section-cta {
@@ -1206,6 +1620,10 @@ body.landing-light {
     margin: 0 auto;
   }
 
+  .wa-item {
+    max-width: 90%;
+  }
+
   .plan {
     aspect-ratio: auto;
     min-height: 480px;
@@ -1236,6 +1654,33 @@ body.landing-light {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .office-tour-track {
+    height: auto;
+  }
+
+  .office-tour-sticky {
+    position: relative;
+    top: 0;
+    height: 70svh;
+    min-height: 420px;
+  }
+
+  .office-tour-wrap {
+    clip-path: none;
+    -webkit-clip-path: none;
+  }
+
+  .wa-wallpaper {
+    opacity: 1;
+    transition: none;
+  }
+
+  .wa-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 
   .feature-slide,
