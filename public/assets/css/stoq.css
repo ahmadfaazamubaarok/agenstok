@@ -541,17 +541,32 @@ select.form-input {
   position: sticky;
   top: 14px;
   height: calc(100vh - 28px);
-  overflow-y: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-md);
   box-shadow: 0 10px 30px rgba(21, 15, 35, 0.14);
+}
+
+.app-sidebar-header,
+.app-sidebar-user,
+.app-sidebar-footer {
+  flex-shrink: 0;
 }
 
 .app-nav {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.app-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .app-nav-link {

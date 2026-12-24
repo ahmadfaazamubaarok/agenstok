@@ -11,16 +11,13 @@ $limit     = (int) $val('auto_restock_limit');
 <div class="page-header">
     <div>
         <h1 class="page-title">Agen AI</h1>
-        <div style="color:var(--color-ink-muted);font-size:14px;margin-top:4px;">
-            Pusat kendali tim agen gudang: pantau aktivitas staf, berkomunikasi lewat chat, dan putuskan usulan di satu halaman.
-        </div>
     </div>
-    <form method="post" action="/agent/run" id="stoqOfficeRunForm">
-        <?= csrf_field() ?>
-        <input type="hidden" name="return_to" value="/agent/inbox">
-        <button type="submit" class="btn btn-primary" id="stoqOfficeRunBtn">Jalankan rapat agen</button>
-    </form>
 </div>
+<form method="post" action="/agent/run" id="stoqOfficeRunForm" hidden>
+    <?= csrf_field() ?>
+    <input type="hidden" name="return_to" value="/agent/inbox">
+    <button type="submit" id="stoqOfficeRunBtn">Rapat Agen</button>
+</form>
 
 <div class="stoq-agent-3d-workspace" id="stoqAgentWorkspace">
     <div class="stoq-agent-stage-full">
@@ -241,10 +238,7 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
 
         <section class="card">
             <h2 class="stoq-agent-settings-title">Restock</h2>
-            <p class="stoq-agent-settings-desc">
-                Setiap rapat, agen menghitung produk yang perlu dibeli. Apa yang boleh ia lakukan dengan usulan itu?
-                Apa pun pilihannya, agen <strong>tidak pernah menambah stok sendiri</strong>: stok baru bertambah saat barang diterima di gudang.
-            </p>
+            <p class="stoq-agent-settings-desc">Stok baru tetap bertambah hanya saat barang diterima di gudang.</p>
             <fieldset class="stoq-agent-options">
                 <legend class="sr-only">Mode restock</legend>
                 <?php foreach (\App\Libraries\AgentSettingsService::RESTOCK_MODES as $key => $label): ?>
@@ -252,43 +246,31 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
                         <input type="radio" name="restock_mode" value="<?= esc($key) ?>" <?= $mode === $key ? 'checked' : '' ?>>
                         <span>
                             <span class="stoq-agent-option-label"><?= esc($label) ?></span>
-                            <span class="stoq-agent-option-desc">
-                                <?= match ($key) {
-                                    'ask'   => 'Semua usulan masuk Inbox Agen dan menunggu keputusan Anda.',
-                                    'auto'  => 'Usulan yang total biayanya di bawah batas langsung dijadikan pesanan dan dicatat di Aktivitas. Di atas batas tetap masuk Inbox.',
-                                    default => 'Agen berhenti mengusulkan restock. Usulan yang masih menunggu akan ditutup pada rapat berikutnya.',
-                                } ?>
-                            </span>
                         </span>
                     </label>
                 <?php endforeach; ?>
             </fieldset>
             <div class="form-group" style="margin-top:var(--space-md);max-width:320px;">
-                <label class="form-label" for="auto_restock_limit">Batas biaya pesanan otomatis (Rp)</label>
+                <label class="form-label" for="auto_restock_limit">Batas pesanan otomatis (Rp)</label>
                 <input type="number" id="auto_restock_limit" name="auto_restock_limit" class="form-input" min="1000" max="<?= \App\Libraries\AgentSettingsService::AUTO_LIMIT_MAX ?>" step="1000" value="<?= esc((string) $limit) ?>">
-                <div class="stoq-agent-option-desc">Berlaku per gudang per rapat. Hanya dipakai pada mode "Buat pesanan otomatis".</div>
             </div>
         </section>
 
         <section class="card">
             <h2 class="stoq-agent-settings-title">Pemantauan</h2>
-            <p class="stoq-agent-settings-desc">Temuan ini hanya berupa pemberitahuan. Agen tidak pernah mengubah data karenanya.</p>
             <label class="stoq-agent-switch">
                 <input type="checkbox" name="detect_anomaly" value="1" <?= $isOn('detect_anomaly') ? 'checked' : '' ?>>
-                <span>Laporkan transaksi keluar yang janggal (jauh di atas kebiasaan atau di luar jam kerja)</span>
+                <span>Transaksi keluar janggal</span>
             </label>
             <label class="stoq-agent-switch">
                 <input type="checkbox" name="detect_dead_stock" value="1" <?= $isOn('detect_dead_stock') ? 'checked' : '' ?>>
-                <span>Laporkan stok yang tidak bergerak 30 hari</span>
+                <span>Stok tidak bergerak 30 hari</span>
             </label>
         </section>
 
         <section class="card">
-            <h2 class="stoq-agent-settings-title">Aksi lewat Asisten AI</h2>
-            <p class="stoq-agent-settings-desc">
-                Aksi yang dicentang boleh disiapkan agen sebagai draft (tetap menunggu tombol konfirmasi Anda).
-                Aksi yang tidak dicentang tidak diberikan ke agen sama sekali dan hanya bisa dilakukan lewat menu aplikasi.
-            </p>
+            <h2 class="stoq-agent-settings-title">Izin Aksi Chat</h2>
+            <p class="stoq-agent-settings-desc">Tetap menunggu konfirmasi Anda sebelum dijalankan.</p>
             <?php foreach (\App\Libraries\AgentSettingsService::CHAT_PERMISSIONS as $key => $label): ?>
                 <label class="stoq-agent-switch">
                     <input type="checkbox" name="<?= esc($key) ?>" value="1" <?= $isOn($key) ? 'checked' : '' ?>>

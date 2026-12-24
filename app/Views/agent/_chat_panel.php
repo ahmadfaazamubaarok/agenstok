@@ -26,14 +26,14 @@ $aiAvailable = $aiAvailable ?? $hasGeminiKey;
 
     <div class="stoq-ai-messages stoq-ai-workspace-messages" id="stoqAiMessages">
         <div class="stoq-ai-msg stoq-ai-msg--bot">
-            Halo! Saya <strong>Manajer Agen AI</strong>. Perintahkan saja apa yang perlu tim kerjakan—misalnya menambah stok masuk ke gudang, cek produk menipis, atau menyiapkan rencana restock.
+            Halo! Ketik perintah atau pertanyaan tentang stok, transaksi, atau rencana restock.
         </div>
     </div>
 
     <div class="stoq-ai-quick">
-        <button type="button" class="stoq-ai-chip" data-ai-prompt="Produk apa saja yang stoknya menipis atau habis saat ini?">Cek stok menipis</button>
-        <button type="button" class="stoq-ai-chip" data-ai-prompt="Siapkan rencana restock untuk produk yang kritis.">Rencana restock</button>
-        <button type="button" class="stoq-ai-chip" data-ai-prompt="Tampilkan ringkasan kondisi stok dan transaksi terbaru.">Ringkasan hari ini</button>
+        <button type="button" class="stoq-ai-chip" data-ai-prompt="Produk apa saja yang stoknya menipis atau habis saat ini?">Stok menipis</button>
+        <button type="button" class="stoq-ai-chip" data-ai-prompt="Siapkan rencana restock untuk produk yang kritis.">Restock</button>
+        <button type="button" class="stoq-ai-chip" data-ai-prompt="Tampilkan ringkasan kondisi stok dan transaksi terbaru.">Ringkasan</button>
     </div>
 
     <form class="stoq-ai-form" id="stoqAiForm" action="/api/ai/chat" method="post">

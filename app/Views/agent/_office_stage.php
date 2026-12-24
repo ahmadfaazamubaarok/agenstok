@@ -28,24 +28,20 @@ foreach ($pending ?? [] as $p) {
         <div class="stoq-office-status-wrap">
             <span class="stoq-office-pulse" id="stoqOfficePulse" aria-hidden="true"></span>
             <div>
-                <div class="stoq-office-status-title" id="stoqOfficeStatusTitle">Kantor Agen 3D Siaga</div>
+                <div class="stoq-office-status-title" id="stoqOfficeStatusTitle">Kantor Agen</div>
                 <div class="stoq-office-status-sub" id="stoqOfficeStatusSub">
                     <?php if ($lastRun !== null): ?>
-                        Rapat terakhir: <?= esc(format_wib($lastRun['finished_at'] ?? $lastRun['started_at'])) ?> · Seret untuk putar kamera, scroll untuk zoom
+                        Rapat terakhir: <?= esc(format_wib($lastRun['finished_at'] ?? $lastRun['started_at'])) ?>
                     <?php else: ?>
-                        Seret untuk putar kamera, scroll untuk zoom · Semua staf siap bertugas
+                        Siap bertugas
                     <?php endif; ?>
                 </div>
             </div>
         </div>
         <div class="stoq-office-controls">
-            <button type="button" class="btn btn-outline btn-sm stoq-office-tour-btn" id="stoqOfficeTourBtn" title="Kenali setiap bagian kantor agen">Tur</button>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqOfficeFullscreenBtn" aria-pressed="false" title="Tampilkan kantor 3D dan chat dalam layar penuh">Layar Penuh</button>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqOfficeCameraBtn" title="Kembalikan sudut kamera awal">Reset Kamera</button>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqOfficeQualityBtn" title="Ganti kualitas grafis">Grafis: Otomatis</button>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqOfficePatrolBtn" title="Simulasikan patroli staf ke gudang">Patroli</button>
+            <button type="button" class="btn btn-outline btn-sm" id="stoqOfficeFullscreenBtn" aria-pressed="false" title="Layar penuh">Layar Penuh</button>
             <button type="button" class="btn btn-primary btn-sm" id="stoqOfficeMeetingBtn">Rapat Agen</button>
-            <button type="button" class="btn btn-sm stoq-office-chat-btn" id="stoqOfficeChatBtn" aria-controls="stoqAiWorkspaceChat" aria-expanded="false" title="Buka chat tim agen">
+            <button type="button" class="btn btn-sm stoq-office-chat-btn" id="stoqOfficeChatBtn" aria-controls="stoqAiWorkspaceChat" aria-expanded="false" title="Buka chat">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.375.375 0 11-.75 0 .375.375 0 01.75 0zm4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/></svg>
                 <span>Chat</span>
                 <span class="stoq-office-chat-badge" id="stoqOfficeChatBadge" hidden></span>
@@ -88,12 +84,5 @@ foreach ($pending ?? [] as $p) {
         <div class="stoq-office-fallback" id="stoqOfficeWebglFallback" hidden>
             Browser/perangkat ini belum mendukung WebGL untuk tampilan 3D. Anda tetap dapat menjalankan Rapat Agen dan Chat Tim Agen.
         </div>
-    </div>
-
-    <div class="stoq-office-roster">
-        <div class="stoq-office-role"><span class="stoq-office-dot" style="background:#6a5fc1;"></span><strong>Manajer</strong> · Chat &amp; Rapat</div>
-        <div class="stoq-office-role"><span class="stoq-office-dot" style="background:#65a30d;"></span><strong>Staf Stok</strong> · Restock (<?= (int) $pendingCounts['restock'] ?>)</div>
-        <div class="stoq-office-role"><span class="stoq-office-dot" style="background:#db2777;"></span><strong>Staf Audit</strong> · Anomali/Diam (<?= (int) ($pendingCounts['anomaly'] + $pendingCounts['dead_stock']) ?>)</div>
-        <div class="stoq-office-role"><span class="stoq-office-dot" style="background:#0284c7;"></span><strong>Logistik</strong> · Box &amp; PO</div>
     </div>
 </section>

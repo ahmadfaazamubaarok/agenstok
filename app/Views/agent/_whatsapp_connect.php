@@ -8,8 +8,7 @@
         <div>
             <h2 class="stoq-agent-settings-title">WhatsApp Agen</h2>
             <p class="stoq-agent-settings-desc" style="margin-bottom:0;">
-                Tautkan WhatsApp toko agar agen bisa mengirim pesanan ke supplier dan membaca balasannya.
-                Setiap pesan tetap Anda setujui dulu sebelum terkirim.
+                Tautkan WhatsApp toko untuk kirim PO &amp; baca balasan supplier.
             </p>
         </div>
         <span class="stoq-wa-pill" data-wa-pill>Memeriksa…</span>
@@ -32,7 +31,6 @@
         <button type="button" class="btn btn-outline" data-wa-logout-btn hidden>Putuskan</button>
     </div>
     <p class="form-hint" style="margin-top:var(--space-sm);">
-        Menggunakan fitur perangkat tertaut (seperti WhatsApp Web), bukan API resmi Meta. Sebaiknya pakai nomor khusus toko,
-        dan hindari mengirim pesan massal agar nomor tidak dibatasi WhatsApp.
+        Memakai perangkat tertaut (seperti WhatsApp Web), disarankan nomor khusus toko.
     </p>
 </section>
