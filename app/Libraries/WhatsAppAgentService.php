@@ -3,7 +3,6 @@
 namespace App\Libraries;
 
 use App\Enums\UserRole;
-use App\Enums\UserStatus;
 use CodeIgniter\Cache\CacheInterface;
 use Config\Database;
 use Config\Services;
@@ -79,11 +78,11 @@ class WhatsAppAgentService
         }
 
         $row = Database::connect()->table('user_whatsapp_links l')
-            ->select('u.id, u.name, u.email, u.role, u.status, u.tenant_id, l.phone, l.verified_at')
+            ->select('u.id, u.name, u.email, u.role, u.is_active, u.tenant_id, l.phone, l.verified_at')
             ->join('users u', 'u.id = l.user_id AND u.tenant_id = l.tenant_id')
             ->where('l.tenant_id', $tenantId)
             ->where('l.phone', $phone)
-            ->where('u.status', UserStatus::ACTIVE)
+            ->where('u.is_active', 1)
             ->whereIn('u.role', [UserRole::OWNER, UserRole::WAREHOUSE_ADMIN])
             ->get()
             ->getRowArray();
@@ -254,10 +253,10 @@ class WhatsAppAgentService
 
         $userId = (int) ($record['user_id'] ?? 0);
         $user   = Database::connect()->table('users')
-            ->select('id, name, role, status')
+            ->select('id, name, role, is_active')
             ->where('tenant_id', $tenantId)
             ->where('id', $userId)
-            ->where('status', UserStatus::ACTIVE)
+            ->where('is_active', 1)
             ->get()
             ->getRowArray();
 
