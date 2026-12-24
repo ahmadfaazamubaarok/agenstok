@@ -268,7 +268,11 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
         </section>
 
         <section class="card">
-            <h2 class="stoq-agent-settings-title">Pemantauan</h2>
+            <h2 class="stoq-agent-settings-title">Pemantauan &amp; WhatsApp</h2>
+            <label class="stoq-agent-switch">
+                <input type="checkbox" name="wa_agent_enabled" value="1" <?= $isOn('wa_agent_enabled') ? 'checked' : '' ?>>
+                <span>Agen membalas otomatis pesan WhatsApp dari user terverifikasi</span>
+            </label>
             <label class="stoq-agent-switch">
                 <input type="checkbox" name="detect_anomaly" value="1" <?= $isOn('detect_anomaly') ? 'checked' : '' ?>>
                 <span>Transaksi keluar janggal</span>

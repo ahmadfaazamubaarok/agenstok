@@ -11,6 +11,7 @@ use App\Libraries\GeminiAgentService;
 use App\Libraries\PermissionService;
 use App\Libraries\TenantContext;
 use App\Libraries\TenantGeminiKey;
+use App\Libraries\WhatsAppAgentService;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Database;
@@ -73,6 +74,12 @@ class AgentInboxController extends BaseController
         ];
 
         $settings = (new AgentSettingsService())->get($tenantId);
+        $waLink   = null;
+        try {
+            $waLink = (new WhatsAppAgentService())->findLinkForUser($userId, $tenantId);
+        } catch (\Throwable) {
+            // Tabel user_whatsapp_links belum dimigrasi.
+        }
 
         return view('agent/inbox', [
             'title'           => $titles[$activeTab] ?? 'Markas Agen AI',
@@ -91,6 +98,8 @@ class AgentInboxController extends BaseController
             'geminiKeySource' => GeminiAgentService::keySourceForTenant($tenantId),
             'geminiKeyMode'   => (string) ($settings['gemini_key_mode'] ?? AgentSettingsService::GEMINI_MODE_PLATFORM),
             'aiAvailable'     => GeminiAgentService::isAvailableForTenant($tenantId),
+            'waLink'          => $waLink,
+            'waLinkOtp'       => session()->getFlashdata('wa_link_otp'),
             'settings'        => $settings,
             'warehouses'      => $warehouses,
             'openPo'          => (new \App\Libraries\PurchaseOrderService())->countOpen($userId, $tenantId),
@@ -198,6 +207,29 @@ class AgentInboxController extends BaseController
         }
 
         return $back->with('success', lang($action === 'remove' ? 'Gemini.removed' : 'Gemini.saved'));
+    }
+
+    public function whatsappLink(): RedirectResponse
+    {
+        $tenantId = (int) TenantContext::id();
+        $userId   = (int) session()->get('auth_user_id');
+        $action   = (string) ($this->request->getPost('action') ?? 'generate');
+        $svc      = new WhatsAppAgentService();
+        $back     = redirect()->to('/agent/settings#whatsapp');
+
+        try {
+            if ($action === 'unlink') {
+                $svc->unlink($userId, $tenantId);
+
+                return $back->with('success', 'Tautan WhatsApp pribadi Anda diputuskan.');
+            }
+
+            $code = $svc->generateLinkCode($userId, $tenantId);
+
+            return $back->with('wa_link_otp', $code)->with('success', 'Kode tautan dibuat. Kirim "HUBUNGKAN ' . $code . '" ke nomor WhatsApp toko dalam 10 menit.');
+        } catch (\Throwable) {
+            return $back->with('error', 'Gagal memproses tautan WhatsApp. Pastikan migrasi database sudah dijalankan.');
+        }
     }
 
     public function saveSettings(): RedirectResponse

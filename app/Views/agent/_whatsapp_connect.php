@@ -33,4 +33,36 @@
     <p class="form-hint" style="margin-top:var(--space-sm);">
         Memakai perangkat tertaut (seperti WhatsApp Web), disarankan nomor khusus toko.
     </p>
+
+    <hr style="border:0;border-top:1px solid var(--color-border, rgba(21,15,35,0.08));margin:var(--space-md) 0;">
+
+    <div class="stoq-wa-user-link">
+        <h3 style="margin:0 0 6px;font-size:14px;font-weight:700;">Chat Agen dari Nomor Pribadi Anda</h3>
+        <?php if (! empty($waLink)): ?>
+            <p class="stoq-agent-settings-desc" style="margin-bottom:var(--space-sm);">
+                Terhubung ke <strong><?= esc(\App\Libraries\SupplierService::formatPhone((string) $waLink['phone'])) ?></strong>.
+                Hak akses otomatis mengikuti akun Anda.
+            </p>
+            <form method="post" action="/agent/settings/whatsapp-link">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="unlink">
+                <button type="submit" class="btn btn-outline btn-sm">Putuskan nomor saya</button>
+            </form>
+        <?php else: ?>
+            <p class="stoq-agent-settings-desc" style="margin-bottom:var(--space-sm);">
+                Verifikasi nomor Anda agar agen bisa membalas pesan WA sesuai role &amp; gudang yang Anda pegang.
+            </p>
+            <?php if (! empty($waLinkOtp)): ?>
+                <div class="card" style="padding:10px 14px;margin-bottom:var(--space-sm);font-size:13.5px;">
+                    Kirim pesan ini ke nomor WhatsApp toko (berlaku 10 menit):
+                    <div class="mono" style="margin-top:4px;font-size:16px;font-weight:700;">HUBUNGKAN <?= esc((string) $waLinkOtp) ?></div>
+                </div>
+            <?php endif; ?>
+            <form method="post" action="/agent/settings/whatsapp-link">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="generate">
+                <button type="submit" class="btn btn-outline btn-sm"><?= ! empty($waLinkOtp) ? 'Buat kode baru' : 'Hubungkan nomor saya' ?></button>
+            </form>
+        <?php endif; ?>
+    </div>
 </section>

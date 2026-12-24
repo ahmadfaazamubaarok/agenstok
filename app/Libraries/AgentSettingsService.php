@@ -51,6 +51,7 @@ class AgentSettingsService
         'chat_allow_archive'     => true,
         'chat_allow_reversal'    => true,
         'gemini_key_mode'        => self::GEMINI_MODE_PLATFORM,
+        'wa_agent_enabled'       => true,
     ];
 
     /** @var array<int, array<string, mixed>> */
@@ -101,6 +102,7 @@ class AgentSettingsService
             'auto_restock_limit' => $limit > 0 ? min($limit, self::AUTO_LIMIT_MAX) : self::DEFAULTS['auto_restock_limit'],
             'detect_anomaly'     => ! empty($input['detect_anomaly']),
             'detect_dead_stock'  => ! empty($input['detect_dead_stock']),
+            'wa_agent_enabled'   => ! empty($input['wa_agent_enabled']),
         ];
         foreach (array_keys(self::CHAT_PERMISSIONS) as $key) {
             $new[$key] = ! empty($input[$key]);
@@ -230,6 +232,9 @@ class AgentSettingsService
         }
         if ((bool) $old['detect_dead_stock'] !== $new['detect_dead_stock']) {
             $changes[] = 'Deteksi stok tidak bergerak ' . ($new['detect_dead_stock'] ? 'aktif' : 'nonaktif');
+        }
+        if ((bool) ($old['wa_agent_enabled'] ?? true) !== (bool) ($new['wa_agent_enabled'] ?? true)) {
+            $changes[] = 'Balas pesan WhatsApp agen ' . ($new['wa_agent_enabled'] ? 'aktif' : 'nonaktif');
         }
         if (($old['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM) !== ($new['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM)) {
             $changes[] = 'Sumber API key Gemini: ' . self::GEMINI_MODES[$new['gemini_key_mode']];

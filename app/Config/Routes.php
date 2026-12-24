@@ -109,6 +109,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('agent/activity', 'AgentInboxController::activity');
         $routes->get('agent/settings', 'AgentInboxController::settings');
         $routes->post('agent/settings/gemini', 'AgentInboxController::geminiKey');
+        $routes->post('agent/settings/whatsapp-link', 'AgentInboxController::whatsappLink');
         $routes->post('agent/settings', 'AgentInboxController::saveSettings');
         $routes->post('agent/proposals/(:segment)/approve', 'AgentInboxController::approve/$1');
         $routes->post('agent/proposals/(:segment)/reject', 'AgentInboxController::reject/$1');

@@ -1,0 +1,386 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
+use CodeIgniter\Cache\CacheInterface;
+use Config\Database;
+use Config\Services;
+use Throwable;
+
+/**
+ * Asisten AI WhatsApp untuk user internal (Owner / Admin Gudang) yang nomornya terverifikasi.
+ *
+ * - Linking memakai kode OTP sekali pakai (TTL 10 menit): kirim "HUBUNGKAN <kode>" ke WA toko.
+ * - Hak akses otomatis mengikuti role & gudang milik user lewat GeminiAgentService + AiToolRegistry.
+ * - Aksi ubah data tetap Human-in-the-Loop: user membalas "YA <kode>" atau "BATAL <kode>".
+ */
+class WhatsAppAgentService
+{
+    public const OTP_TTL_SECONDS   = 600;
+    public const SESSION_IDLE_SEC  = 7200; // 2 jam
+    public const RATE_LIMIT_MAX    = 15;
+    public const RATE_LIMIT_WINDOW = 60;
+    public const MAX_REPLY_LENGTH  = 3500;
+
+    private WhatsAppGateway $gateway;
+    private CacheInterface $cache;
+
+    public function __construct(?WhatsAppGateway $gateway = null, ?CacheInterface $cache = null)
+    {
+        $this->gateway = $gateway ?? new WhatsAppGateway();
+        $this->cache   = $cache ?? Services::cache();
+    }
+
+    public function generateLinkCode(int $userId, int $tenantId): string
+    {
+        $code = (string) random_int(100000, 999999);
+        $this->cache->save($this->otpKey($tenantId, $code), [
+            'user_id'   => $userId,
+            'tenant_id' => $tenantId,
+        ], self::OTP_TTL_SECONDS);
+
+        return $code;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findLinkForUser(int $userId, int $tenantId): ?array
+    {
+        $row = Database::connect()->table('user_whatsapp_links')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->get()
+            ->getRowArray();
+
+        return is_array($row) ? $row : null;
+    }
+
+    public function unlink(int $userId, int $tenantId): bool
+    {
+        return (bool) Database::connect()->table('user_whatsapp_links')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->delete();
+    }
+
+    /**
+     * Cari user internal aktif yang sudah terhubung dengan nomor WA pengirim.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findLinkedUser(int $tenantId, string $fromPhone): ?array
+    {
+        $phone = SupplierService::normalizePhone($fromPhone);
+        if ($phone === null) {
+            return null;
+        }
+
+        $row = Database::connect()->table('user_whatsapp_links l')
+            ->select('u.id, u.name, u.email, u.role, u.status, u.tenant_id, l.phone, l.verified_at')
+            ->join('users u', 'u.id = l.user_id AND u.tenant_id = l.tenant_id')
+            ->where('l.tenant_id', $tenantId)
+            ->where('l.phone', $phone)
+            ->where('u.status', UserStatus::ACTIVE)
+            ->whereIn('u.role', [UserRole::OWNER, UserRole::WAREHOUSE_ADMIN])
+            ->get()
+            ->getRowArray();
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * Proses pesan masuk dari webhook WhatsApp.
+     * Mengembalikan handled=false jika pengirim bukan user internal terverifikasi
+     * (agar webhook bisa meneruskannya ke alur supplier).
+     *
+     * @return array{handled: bool, replied?: bool, reason?: string}
+     */
+    public function handleIncoming(
+        int $tenantId,
+        string $fromPhone,
+        string $text,
+        ?string $waMessageId = null,
+        bool $fromMe = false
+    ): array {
+        if ($fromMe) {
+            return ['handled' => true, 'replied' => false, 'reason' => 'from_me'];
+        }
+
+        $phone = SupplierService::normalizePhone($fromPhone);
+        $text  = trim(str_replace("\r\n", "\n", $text));
+        if ($phone === null || $text === '') {
+            return ['handled' => false];
+        }
+
+        // Dedupe pesan masuk agar webhook ulang tidak memicu balasan ganda.
+        if ($waMessageId !== null && $waMessageId !== '') {
+            $dedupeKey = 'wa_agent_msg_' . $tenantId . '_' . md5($waMessageId);
+            if ($this->cache->get($dedupeKey)) {
+                return ['handled' => true, 'replied' => false, 'reason' => 'duplicate'];
+            }
+            $this->cache->save($dedupeKey, 1, 600);
+        }
+
+        // 1. Cek perintah verifikasi linking OTP: "HUBUNGKAN 123456"
+        if (preg_match('/^HUBUNGKAN\s+(\d{6})$/i', $text, $m)) {
+            return $this->verifyLinkCode($tenantId, $phone, $m[1]);
+        }
+
+        // 2. Cek apakah pengirim adalah user internal terverifikasi.
+        $user = $this->findLinkedUser($tenantId, $phone);
+        if ($user === null) {
+            return ['handled' => false];
+        }
+
+        $settings = (new AgentSettingsService())->get($tenantId);
+        if (empty($settings['wa_agent_enabled'])) {
+            return ['handled' => true, 'replied' => false, 'reason' => 'disabled'];
+        }
+
+        $userId = (int) $user['id'];
+        if (! $this->allowRate($tenantId, $userId)) {
+            $this->safeSend($tenantId, $phone, 'Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.');
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'rate_limited'];
+        }
+
+        // 3. Cek konfirmasi / pembatalan draft aksi: "YA 1234" atau "BATAL 1234"
+        if (preg_match('/^(YA|BATAL)\s+(\d{4})$/i', $text, $m)) {
+            $decision = strtoupper($m[1]) === 'YA' ? 'confirm' : 'cancel';
+
+            return $this->resolveActionCode($tenantId, $userId, $phone, $m[2], $decision);
+        }
+
+        // 4. Jalankan agen AI dengan hak akses & gudang milik user.
+        $agent = GeminiAgentService::forTenant($tenantId);
+        if (! $agent->isConfigured()) {
+            $this->safeSend($tenantId, $phone, 'Asisten AI belum aktif. Owner dapat mengaktifkannya di Agen AI → Setting.');
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'ai_not_configured'];
+        }
+
+        try {
+            $historySvc = new AiChatHistoryService();
+            $session    = $this->resolveWhatsAppSession($historySvc, $userId, $tenantId, $text);
+            $sessionId  = (int) $session['id'];
+
+            $rawHistory = $historySvc->getMessages($sessionId, $tenantId, 20);
+            $history    = [];
+            foreach ($rawHistory as $row) {
+                $history[] = [
+                    'role' => $row['role'] === 'model' ? 'model' : 'user',
+                    'text' => (string) ($row['content'] ?? ''),
+                ];
+            }
+
+            $historySvc->appendMessage($sessionId, $tenantId, 'user', $text);
+
+            $tenantName = TenantContext::name();
+            $result     = $agent->chat(
+                $userId,
+                $tenantId,
+                (string) $user['role'],
+                $tenantName,
+                $text,
+                $history,
+                'whatsapp',
+                ['allow_plan' => false]
+            );
+
+            if (! ($result['ok'] ?? false)) {
+                $reply = 'Maaf, terjadi kendala saat memproses permintaan: ' . (string) ($result['error'] ?? 'coba lagi sebentar lagi.');
+                $historySvc->appendMessage($sessionId, $tenantId, 'model', $reply);
+                $this->safeSend($tenantId, $phone, $reply);
+
+                return ['handled' => true, 'replied' => true, 'reason' => 'agent_error'];
+            }
+
+            $reply = self::formatForWhatsApp((string) ($result['reply'] ?? 'Siap, ada yang bisa dibantu lagi?'));
+
+            $pending = is_array($result['pending_actions'] ?? null) ? $result['pending_actions'] : [];
+            if ($pending !== []) {
+                $lines = [];
+                foreach ($pending as $action) {
+                    $token = (string) ($action['token'] ?? '');
+                    if ($token === '') {
+                        continue;
+                    }
+                    $code = (string) random_int(1000, 9999);
+                    $this->cache->save($this->confirmKey($tenantId, $userId, $code), [
+                        'token' => $token,
+                    ], AiActionService::TTL_SECONDS);
+
+                    $lines[] = '';
+                    $lines[] = '*Konfirmasi diperlukan:* ' . (string) ($action['title'] ?? 'Aksi data');
+                    foreach ((array) ($action['summary_lines'] ?? []) as $sl) {
+                        $lines[] = '- ' . (string) $sl;
+                    }
+                    $lines[] = 'Balas *YA ' . $code . '* untuk menjalankan, atau *BATAL ' . $code . '* (berlaku 5 menit).';
+                }
+                if ($lines !== []) {
+                    $reply .= "\n" . implode("\n", $lines);
+                }
+            }
+
+            $reply = mb_substr(trim($reply), 0, self::MAX_REPLY_LENGTH);
+            $historySvc->appendMessage($sessionId, $tenantId, 'model', $reply);
+            $this->safeSend($tenantId, $phone, $reply);
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'ok'];
+        } catch (Throwable $e) {
+            log_message('error', 'WhatsAppAgentService gagal: ' . $e->getMessage());
+            $this->safeSend($tenantId, $phone, 'Maaf, asisten sedang sibuk. Coba lagi sebentar lagi.');
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'exception'];
+        }
+    }
+
+    /**
+     * @return array{handled: bool, replied: bool, reason: string}
+     */
+    private function verifyLinkCode(int $tenantId, string $phone, string $code): array
+    {
+        $key    = $this->otpKey($tenantId, $code);
+        $record = $this->cache->get($key);
+        if (! is_array($record) || (int) ($record['tenant_id'] ?? 0) !== $tenantId) {
+            $this->safeSend($tenantId, $phone, 'Kode penghubungan tidak valid atau sudah kedaluwarsa. Buat kode baru di Agen AI → Setting.');
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'otp_invalid'];
+        }
+        $this->cache->delete($key);
+
+        $userId = (int) ($record['user_id'] ?? 0);
+        $user   = Database::connect()->table('users')
+            ->select('id, name, role, status')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $userId)
+            ->where('status', UserStatus::ACTIVE)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($user)) {
+            return ['handled' => true, 'replied' => false, 'reason' => 'user_inactive'];
+        }
+
+        $db  = Database::connect();
+        $now = gmdate('Y-m-d H:i:s');
+
+        // Hapus ikatan lama milik user atau nomor ini dalam tenant yang sama.
+        $db->table('user_whatsapp_links')
+            ->where('tenant_id', $tenantId)
+            ->groupStart()
+                ->where('user_id', $userId)
+                ->orWhere('phone', $phone)
+            ->groupEnd()
+            ->delete();
+
+        $db->table('user_whatsapp_links')->insert([
+            'tenant_id'   => $tenantId,
+            'user_id'     => $userId,
+            'phone'       => $phone,
+            'verified_at' => $now,
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ]);
+
+        $roleLabel = $user['role'] === UserRole::OWNER ? 'Owner' : 'Admin Gudang';
+        $this->safeSend(
+            $tenantId,
+            $phone,
+            "Berhasil terhubung!\nHalo *{$user['name']}* ({$roleLabel}), Anda sekarang bisa langsung tanya stok, cek laporan, atau menyiapkan transaksi lewat chat WhatsApp ini sesuai hak akses Anda."
+        );
+
+        return ['handled' => true, 'replied' => true, 'reason' => 'linked'];
+    }
+
+    /**
+     * @return array{handled: bool, replied: bool, reason: string}
+     */
+    private function resolveActionCode(int $tenantId, int $userId, string $phone, string $code, string $decision): array
+    {
+        $key    = $this->confirmKey($tenantId, $userId, $code);
+        $record = $this->cache->get($key);
+        $this->cache->delete($key);
+
+        if (! is_array($record) || empty($record['token'])) {
+            $this->safeSend($tenantId, $phone, 'Kode konfirmasi tidak ditemukan atau sudah kedaluwarsa. Silakan buat ulang permintaan.');
+
+            return ['handled' => true, 'replied' => true, 'reason' => 'confirm_expired'];
+        }
+
+        $res   = (new AiActionService())->resolve($userId, $tenantId, (string) $record['token'], $decision);
+        $reply = ($res['ok'] ?? false)
+            ? (string) ($res['message'] ?? 'Selesai.')
+            : 'Gagal: ' . (string) ($res['error'] ?? 'terjadi kesalahan.');
+
+        $this->safeSend($tenantId, $phone, $reply);
+
+        return ['handled' => true, 'replied' => true, 'reason' => ($res['ok'] ?? false) ? 'action_' . $decision : 'action_failed'];
+    }
+
+    /**
+     * Ambil sesi WA aktif (dalam 2 jam terakhir) atau buat sesi baru.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolveWhatsAppSession(AiChatHistoryService $historySvc, int $userId, int $tenantId, string $firstMessage): array
+    {
+        $cutoff = gmdate('Y-m-d H:i:s', time() - self::SESSION_IDLE_SEC);
+        $row    = Database::connect()->table('ai_chat_sessions')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->where('channel', 'whatsapp')
+            ->where('updated_at >=', $cutoff)
+            ->orderBy('updated_at', 'DESC')
+            ->orderBy('id', 'DESC')
+            ->get(1)
+            ->getRowArray();
+
+        if (is_array($row)) {
+            return $row;
+        }
+
+        return $historySvc->createSession($userId, $tenantId, 'whatsapp', 'WA: ' . mb_substr($firstMessage, 0, 48));
+    }
+
+    private function allowRate(int $tenantId, int $userId): bool
+    {
+        $key   = 'wa_agent_rate_' . $tenantId . '_' . $userId;
+        $count = (int) ($this->cache->get($key) ?? 0);
+        if ($count >= self::RATE_LIMIT_MAX) {
+            return false;
+        }
+        $this->cache->save($key, $count + 1, self::RATE_LIMIT_WINDOW);
+
+        return true;
+    }
+
+    private function safeSend(int $tenantId, string $phone, string $text): void
+    {
+        $res = $this->gateway->send($tenantId, $phone, $text);
+        if (! ($res['ok'] ?? false)) {
+            log_message('warning', 'WhatsAppAgentService gagal kirim balasan ke tenant ' . $tenantId . ': ' . ($res['error'] ?? '-'));
+        }
+    }
+
+    private static function formatForWhatsApp(string $text): string
+    {
+        // Ubah Markdown bold (**teks**) ke format tebal WhatsApp (*teks*).
+        $text = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $text) ?? $text;
+
+        return trim($text);
+    }
+
+    private function otpKey(int $tenantId, string $code): string
+    {
+        return 'wa_link_otp_' . $tenantId . '_' . $code;
+    }
+
+    private function confirmKey(int $tenantId, int $userId, string $code): string
+    {
+        return 'wa_confirm_' . $tenantId . '_' . $userId . '_' . $code;
+    }
+}

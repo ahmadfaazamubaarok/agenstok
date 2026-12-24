@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Enums\TenantStatus;
 use App\Libraries\SupplierMessageService;
 use App\Libraries\TenantContext;
+use App\Libraries\WhatsAppAgentService;
 use App\Libraries\WhatsAppGateway;
 use App\Models\TenantEntityModel;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -33,11 +34,34 @@ class WebhookController extends BaseController
         }
         TenantContext::setTenant($tenant, (string) ($tenant['subdomain'] ?? 'webhook'));
 
+        $from        = (string) ($payload['from'] ?? '');
+        $text        = (string) ($payload['text'] ?? '');
+        $waMessageId = isset($payload['id']) ? (string) $payload['id'] : null;
+        $fromMe      = ! empty($payload['fromMe']);
+
+        // Prioritas 1: user internal terverifikasi (Owner / Admin Gudang) atau kode OTP linking.
+        $agentRes = (new WhatsAppAgentService($gateway))->handleIncoming(
+            (int) $tenant['id'],
+            $from,
+            $text,
+            $waMessageId,
+            $fromMe
+        );
+        if (! empty($agentRes['handled'])) {
+            return $this->response->setJSON([
+                'ok'      => true,
+                'agent'   => true,
+                'replied' => (bool) ($agentRes['replied'] ?? false),
+                'reason'  => $agentRes['reason'] ?? null,
+            ]);
+        }
+
+        // Prioritas 2: balasan supplier terdaftar.
         $stored = (new SupplierMessageService($gateway))->receive(
             (int) $tenant['id'],
-            (string) ($payload['from'] ?? ''),
-            (string) ($payload['text'] ?? ''),
-            isset($payload['id']) ? (string) $payload['id'] : null
+            $from,
+            $text,
+            $waMessageId
         );
 
         // Pengirim yang bukan supplier terdaftar sengaja diabaikan (tidak disimpan).
