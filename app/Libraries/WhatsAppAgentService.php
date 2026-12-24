@@ -255,7 +255,8 @@ class WhatsAppAgentService
             if ($incomingWasAudio) {
                 $mp3Base64 = $this->synthesizeIndonesianMp3($reply);
                 if ($mp3Base64 !== null) {
-                    $audioRes = $this->gateway->sendAudio($tenantId, $phone, $mp3Base64, 'audio/mpeg', true);
+                    // Kirim MP3 dengan ptt=false agar bisa langsung diputar di WhatsApp (ptt=true mewajibkan OGG/Opus).
+                    $audioRes = $this->gateway->sendAudio($tenantId, $phone, $mp3Base64, 'audio/mpeg', false);
                     if (! ($audioRes['ok'] ?? false)) {
                         log_message('warning', 'WhatsAppAgentService gagal kirim balasan audio: ' . ($audioRes['error'] ?? '-'));
                     }
