@@ -100,6 +100,32 @@ class WhatsAppGateway
         return ['ok' => true, 'id' => (string) ($res['id'] ?? '')];
     }
 
+    /**
+     * Kirim pesan suara / voice note (MP3/OGG base64) melalui gateway.
+     *
+     * @return array{ok: bool, id?: string, error?: string}
+     */
+    public function sendAudio(int $tenantId, string $phone, string $base64, string $mimeType = 'audio/mpeg', bool $ptt = true): array
+    {
+        if (! $this->isConfigured()) {
+            return ['ok' => false, 'error' => 'Gateway WhatsApp belum dikonfigurasi.'];
+        }
+        $res = $this->call('POST', '/sessions/' . self::sessionKey($tenantId) . '/send-audio', [
+            'to'       => $phone,
+            'base64'   => $base64,
+            'mimetype' => $mimeType,
+            'ptt'      => $ptt,
+        ]);
+        if ($res === null) {
+            return ['ok' => false, 'error' => 'Gateway WhatsApp tidak dapat dihubungi.'];
+        }
+        if (! ($res['ok'] ?? false)) {
+            return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Audio gagal dikirim.')];
+        }
+
+        return ['ok' => true, 'id' => (string) ($res['id'] ?? '')];
+    }
+
     /** Tautan cadangan wa.me dengan teks terisi (dibuka manual oleh pengguna). */
     public static function waLink(string $phone, string $text): string
     {

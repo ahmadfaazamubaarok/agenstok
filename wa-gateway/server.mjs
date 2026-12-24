@@ -267,12 +267,38 @@ function send(res, status, body) {
     res.end(JSON.stringify(body));
 }
 
-async function readJson(req) {
+async function sendAudio(key, to, base64, mimetype, ptt) {
+    const s = sessions.get(key);
+    if (!s || s.state !== 'connected') return { ok: false, error: 'WhatsApp agen belum tersambung.' };
+    const digits = String(to || '').replace(/\D+/g, '');
+    if (digits.length < 9) return { ok: false, error: 'Nomor tujuan tidak valid.' };
+    if (!base64 || typeof base64 !== 'string') return { ok: false, error: 'Data audio kosong.' };
+    if (MOCK) return { ok: true, id: 'MOCKAUDIO-' + crypto.randomUUID() };
+
+    const buf = Buffer.from(base64, 'base64');
+    if (!buf.length || buf.length > MAX_AUDIO_BYTES) return { ok: false, error: 'Ukuran audio tidak valid.' };
+
+    const jid = digits + '@s.whatsapp.net';
+    try {
+        const [exists] = await s.sock.onWhatsApp(jid);
+        if (!exists || !exists.exists) return { ok: false, error: 'Nomor ' + digits + ' tidak terdaftar di WhatsApp.' };
+        const sent = await s.sock.sendMessage(exists.jid || jid, {
+            audio: buf,
+            mimetype: String(mimetype || 'audio/mpeg'),
+            ptt: Boolean(ptt)
+        });
+        return { ok: true, id: sent?.key?.id || null };
+    } catch (e) {
+        return { ok: false, error: e.message || 'Pengiriman audio gagal.' };
+    }
+}
+
+async function readJson(req, maxBytes = 64 * 1024) {
     const chunks = [];
     let size = 0;
     for await (const c of req) {
         size += c.length;
-        if (size > 64 * 1024) throw new Error('Body terlalu besar');
+        if (size > maxBytes) throw new Error('Body terlalu besar');
         chunks.push(c);
     }
     if (!chunks.length) return {};
@@ -310,6 +336,11 @@ const server = http.createServer(async (req, res) => {
         if (action === 'send') {
             const body = await readJson(req);
             const r = await sendText(key, body.to, body.text);
+            return send(res, r.ok ? 200 : 422, r);
+        }
+        if (action === 'send-audio') {
+            const body = await readJson(req, 8 * 1024 * 1024);
+            const r = await sendAudio(key, body.to, body.base64, body.mimetype, body.ptt !== false);
             return send(res, r.ok ? 200 : 422, r);
         }
         if (MOCK && action === 'mock-scan') {

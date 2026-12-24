@@ -150,8 +150,10 @@ class WhatsAppAgentService
         }
 
         // 2b. Jika pesan berupa voice note, transkripsikan dulu lewat Gemini Audio.
+        $incomingWasAudio = false;
         if ($text === '' && $hasAudio) {
-            $agentForAudio = GeminiAgentService::forTenant($tenantId);
+            $incomingWasAudio = true;
+            $agentForAudio    = GeminiAgentService::forTenant($tenantId);
             if (! $agentForAudio->isConfigured()) {
                 $this->safeSend($tenantId, $phone, 'Asisten AI belum aktif. Owner dapat mengaktifkannya di Agen AI → Setting.');
 
@@ -248,6 +250,17 @@ class WhatsAppAgentService
             $reply = mb_substr(trim($reply), 0, self::MAX_REPLY_LENGTH);
             $historySvc->appendMessage($sessionId, $tenantId, 'model', $reply);
             $this->safeSend($tenantId, $phone, $reply);
+
+            // Jika pengguna mengirim voice note, kirim juga balasan suara (TTS Bahasa Indonesia).
+            if ($incomingWasAudio) {
+                $mp3Base64 = $this->synthesizeIndonesianMp3($reply);
+                if ($mp3Base64 !== null) {
+                    $audioRes = $this->gateway->sendAudio($tenantId, $phone, $mp3Base64, 'audio/mpeg', true);
+                    if (! ($audioRes['ok'] ?? false)) {
+                        log_message('warning', 'WhatsAppAgentService gagal kirim balasan audio: ' . ($audioRes['error'] ?? '-'));
+                    }
+                }
+            }
 
             return ['handled' => true, 'replied' => true, 'reason' => 'ok'];
         } catch (Throwable $e) {
@@ -384,6 +397,65 @@ class WhatsAppAgentService
         if (! ($res['ok'] ?? false)) {
             log_message('warning', 'WhatsAppAgentService gagal kirim balasan ke tenant ' . $tenantId . ': ' . ($res['error'] ?? '-'));
         }
+    }
+
+    private function synthesizeIndonesianMp3(string $text): ?string
+    {
+        // Bersihkan simbol markdown/bullet agar nyaman didengarkan.
+        $plain = preg_replace('/https?:\/\/\S+/u', '', $text) ?? $text;
+        $plain = str_replace(['*', '_', '`', '#'], '', $plain);
+        $plain = preg_replace('/^\s*[-•]\s*/m', '', $plain) ?? $plain;
+        $plain = preg_replace('/\s+/u', ' ', trim($plain)) ?? '';
+        if ($plain === '') {
+            return null;
+        }
+
+        // Batasi agar voice note tetap ringkas (maks ~360 karakter).
+        $plain  = mb_substr($plain, 0, 360);
+        $chunks = $this->splitSpeechChunks($plain, 170);
+        $audio  = '';
+
+        foreach ($chunks as $chunk) {
+            $url = 'https://translate.google.com/translate_tts?ie=UTF-8&tl=id&client=tw-ob&q=' . rawurlencode($chunk);
+            $ctx = stream_context_create([
+                'http' => [
+                    'method'  => 'GET',
+                    'header'  => "User-Agent: Mozilla/5.0\r\n",
+                    'timeout' => 10,
+                ],
+            ]);
+            $bytes = @file_get_contents($url, false, $ctx);
+            if ($bytes === false || $bytes === '') {
+                return null;
+            }
+            $audio .= $bytes;
+        }
+
+        return $audio !== '' ? base64_encode($audio) : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitSpeechChunks(string $text, int $maxLen): array
+    {
+        $words  = preg_split('/\s+/u', trim($text)) ?: [];
+        $chunks = [];
+        $cur    = '';
+        foreach ($words as $word) {
+            $next = $cur === '' ? $word : $cur . ' ' . $word;
+            if (mb_strlen($next) > $maxLen && $cur !== '') {
+                $chunks[] = $cur;
+                $cur      = $word;
+            } else {
+                $cur = $next;
+            }
+        }
+        if ($cur !== '') {
+            $chunks[] = $cur;
+        }
+
+        return $chunks;
     }
 
     private static function formatForWhatsApp(string $text): string
