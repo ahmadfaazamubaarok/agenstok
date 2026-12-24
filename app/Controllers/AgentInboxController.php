@@ -150,7 +150,7 @@ class AgentInboxController extends BaseController
                 $saved = TenantGeminiKey::remove($tenantId);
             } else {
                 $key = is_string($input) ? trim($input) : '';
-                if (! preg_match('/^[A-Za-z0-9_-]{20,256}$/D', $key) || ! (new GeminiAgentService())->verifyKey($key)) {
+                if (! preg_match('/^[A-Za-z0-9._-]{20,256}$/D', $key) || ! (new GeminiAgentService())->verifyKey($key)) {
                     return $back->with('error', lang('Gemini.invalid'));
                 }
                 $saved = TenantGeminiKey::save($tenantId, $key);
