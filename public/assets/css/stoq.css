@@ -3699,6 +3699,48 @@ input:focus-visible {
     color: var(--color-ink-muted, #475569);
     background: #ffffff;
 }
+
+/* Mode gelap untuk bubble & komponen chat AI */
+:root[data-theme="dark"] .stoq-ai-msg--bot {
+    background: rgba(255, 255, 255, 0.09);
+    color: #f3f1fa;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+:root[data-theme="dark"] .stoq-ai-msg--bot code {
+    background: rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+}
+:root[data-theme="dark"] .stoq-ai-msg--user {
+    background: #c2ef4e;
+    color: #150f23;
+    font-weight: 500;
+}
+:root[data-theme="dark"] .stoq-ai-msg--error {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.35);
+}
+:root[data-theme="dark"] .stoq-ai-chip {
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #e5e0f4;
+    background: rgba(255, 255, 255, 0.04);
+}
+:root[data-theme="dark"] .stoq-ai-chip:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+:root[data-theme="dark"] .stoq-ai-trace {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #c5bfd8;
+}
+:root[data-theme="dark"] .stoq-ai-input {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f3f1fa;
+}
+:root[data-theme="dark"] .stoq-ai-input::placeholder {
+    color: rgba(229, 224, 244, 0.55);
+}
 .stoq-ai-trace > summary {
     cursor: pointer;
     font-weight: 600;

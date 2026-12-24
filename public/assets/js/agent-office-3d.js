@@ -191,9 +191,13 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         scene.traverse((o) => {
             if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
         });
-        room.setTimeOfDay(wibHour());
+        room.setTimeOfDay(sceneHour());
         if (qualityBtn) qualityBtn.textContent = 'Grafis: ' + TIER_LABEL[qualityPref] + (qualityPref === 'auto' ? ' (' + TIER_LABEL[quality.tier] + ')' : '');
         handleResize();
+    }
+
+    function sceneHour() {
+        return document.documentElement.getAttribute('data-theme') === 'dark' ? 22 : 12.5;
     }
 
     window.addEventListener('resize', handleResize);
@@ -201,8 +205,11 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     handleResize();
     applyQuality();
 
-    // Siang/malam mengikuti jam WIB (diperbarui tiap menit)
-    setInterval(() => room.setTimeOfDay(wibHour()), 60000);
+    // Sinkronkan siang/malam + lampu kantor 3D secara langsung saat mode gelap/terang berubah.
+    if (window.MutationObserver) {
+        new MutationObserver(() => room.setTimeOfDay(sceneHour()))
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
 
     const homes = Object.assign({}, room.homes, { logistics: { x: 4.1, z: 5.92, rot: Math.PI } });
     const team = await buildStaff(ctx, homes);
