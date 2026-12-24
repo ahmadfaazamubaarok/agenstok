@@ -2,15 +2,16 @@
 /**
  * Panel Samping Chat Markas Agen AI (selalu terbuka di kanan).
  */
+$aiAvailable = $aiAvailable ?? $hasGeminiKey;
 ?>
-<aside class="card stoq-ai-sidepanel is-docked<?= $hasGeminiKey ? '' : ' needs-key' ?>" id="stoqAiWorkspaceChat" data-ai-tenant="<?= esc(\App\Libraries\TenantContext::subdomain()) ?>" aria-label="Panel Chat Tim Agen">
+<aside class="card stoq-ai-sidepanel is-docked<?= $aiAvailable ? '' : ' needs-key' ?>" id="stoqAiWorkspaceChat" data-ai-tenant="<?= esc(\App\Libraries\TenantContext::subdomain()) ?>" aria-label="Panel Chat Tim Agen">
     <div class="stoq-ai-workspace-head">
         <div>
             <h2 class="stoq-ai-workspace-title">Chat Tim Agen</h2>
-            <div class="stoq-ai-subtitle"><?= $hasGeminiKey ? 'Gerbang perintah ke Manajer &amp; Staf AI' : lang('Gemini.inactive') ?></div>
+            <div class="stoq-ai-subtitle"><?= $aiAvailable ? 'Gerbang perintah ke Manajer &amp; Staf AI' : lang('Gemini.inactive') ?></div>
         </div>
         <div class="stoq-ai-toolbar" style="border:none;padding:0;background:transparent;">
-            <?php if ($hasGeminiKey): ?>
+            <?php if ($aiAvailable): ?>
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiNewSessionBtn">+ Sesi</button>
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiHistoryToggleBtn" aria-expanded="false">Riwayat</button>
             <?php endif; ?>
@@ -18,7 +19,7 @@
         </div>
     </div>
 
-    <?php if (! $hasGeminiKey): ?>
+    <?php if (! $aiAvailable): ?>
         <?= view('agent/_gemini_help') ?>
     <?php else: ?>
     <div class="stoq-ai-history-panel" id="stoqAiHistoryPanel" hidden></div>

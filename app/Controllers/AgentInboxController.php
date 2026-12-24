@@ -72,22 +72,28 @@ class AgentInboxController extends BaseController
             'settings' => 'Markas Agen AI · Otonomi',
         ];
 
+        $settings = (new AgentSettingsService())->get($tenantId);
+
         return view('agent/inbox', [
-            'title'      => $titles[$activeTab] ?? 'Markas Agen AI',
-            'activeTab'  => $activeTab,
-            'impact'     => (new AgentImpactService())->summary($tenantId, 30),
-            'pending'    => $proposals->listPending($tenantId, 50),
-            'decided'    => $proposals->listDecided($tenantId, 20),
-            'lastRun'    => (new AgentBriefingService(null, false))->lastRun($tenantId),
-            'events'     => $events['items'],
-            'total'      => $events['total'],
-            'page'       => $page,
-            'perPage'    => $perPage,
-            'filter'     => $filter,
-            'hasGeminiKey' => TenantGeminiKey::exists($tenantId),
-            'settings'   => (new AgentSettingsService())->get($tenantId),
-            'warehouses' => $warehouses,
-            'openPo'     => (new \App\Libraries\PurchaseOrderService())->countOpen($userId, $tenantId),
+            'title'           => $titles[$activeTab] ?? 'Markas Agen AI',
+            'activeTab'       => $activeTab,
+            'impact'          => (new AgentImpactService())->summary($tenantId, 30),
+            'pending'         => $proposals->listPending($tenantId, 50),
+            'decided'         => $proposals->listDecided($tenantId, 20),
+            'lastRun'         => (new AgentBriefingService(null, false))->lastRun($tenantId),
+            'events'          => $events['items'],
+            'total'           => $events['total'],
+            'page'            => $page,
+            'perPage'         => $perPage,
+            'filter'          => $filter,
+            'hasGeminiKey'    => TenantGeminiKey::exists($tenantId),
+            'hasPlatformKey'  => GeminiAgentService::hasPlatformKey(),
+            'geminiKeySource' => GeminiAgentService::keySourceForTenant($tenantId),
+            'geminiKeyMode'   => (string) ($settings['gemini_key_mode'] ?? AgentSettingsService::GEMINI_MODE_PLATFORM),
+            'aiAvailable'     => GeminiAgentService::isAvailableForTenant($tenantId),
+            'settings'        => $settings,
+            'warehouses'      => $warehouses,
+            'openPo'          => (new \App\Libraries\PurchaseOrderService())->countOpen($userId, $tenantId),
         ]);
     }
 
@@ -134,8 +140,8 @@ class AgentInboxController extends BaseController
 
     public function geminiKey(): ResponseInterface
     {
-        $input = $this->request->getPost('gemini_key');
-        $remove = $this->request->getPost('action') === 'remove';
+        $action = (string) ($this->request->getPost('action') ?? '');
+        $input  = $this->request->getPost('gemini_key');
         // Hindari pencatatan API key oleh debug toolbar.
         $this->request->setGlobal('post', []);
 
@@ -144,16 +150,44 @@ class AgentInboxController extends BaseController
         }
 
         $tenantId = (int) TenantContext::id();
-        $back = redirect()->to('/agent/settings#gemini');
+        $userId   = (int) session()->get('auth_user_id');
+        $settings = new AgentSettingsService();
+        $back     = redirect()->to('/agent/settings#gemini');
+
         try {
-            if ($remove) {
+            if ($action === 'use_platform') {
+                if (! GeminiAgentService::hasPlatformKey()) {
+                    return $back->with('error', lang('Gemini.platformUnavailable'));
+                }
+                $saved = $settings->setGeminiMode($tenantId, $userId, AgentSettingsService::GEMINI_MODE_PLATFORM);
+
+                return $saved
+                    ? $back->with('success', lang('Gemini.switchedPlatform'))
+                    : $back->with('error', lang('Gemini.failed'));
+            }
+
+            if ($action === 'use_own') {
+                $saved = $settings->setGeminiMode($tenantId, $userId, AgentSettingsService::GEMINI_MODE_OWN);
+
+                return $saved
+                    ? $back->with('success', lang(TenantGeminiKey::exists($tenantId) ? 'Gemini.saved' : 'Gemini.switchedOwn'))
+                    : $back->with('error', lang('Gemini.failed'));
+            }
+
+            if ($action === 'remove') {
                 $saved = TenantGeminiKey::remove($tenantId);
+                if ($saved && GeminiAgentService::hasPlatformKey()) {
+                    $settings->setGeminiMode($tenantId, $userId, AgentSettingsService::GEMINI_MODE_PLATFORM);
+                }
             } else {
                 $key = is_string($input) ? trim($input) : '';
                 if (! preg_match('/^[A-Za-z0-9._-]{20,256}$/D', $key) || ! (new GeminiAgentService())->verifyKey($key)) {
                     return $back->with('error', lang('Gemini.invalid'));
                 }
                 $saved = TenantGeminiKey::save($tenantId, $key);
+                if ($saved) {
+                    $settings->setGeminiMode($tenantId, $userId, AgentSettingsService::GEMINI_MODE_OWN);
+                }
             }
         } catch (\Throwable) {
             $saved = false;
@@ -163,7 +197,7 @@ class AgentInboxController extends BaseController
             return $back->with('error', lang('Gemini.failed'));
         }
 
-        return $back->with('success', lang($remove ? 'Gemini.removed' : 'Gemini.saved'));
+        return $back->with('success', lang($action === 'remove' ? 'Gemini.removed' : 'Gemini.saved'));
     }
 
     public function saveSettings(): RedirectResponse

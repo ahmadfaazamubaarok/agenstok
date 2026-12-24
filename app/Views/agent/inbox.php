@@ -26,7 +26,7 @@ $limit     = (int) $val('auto_restock_limit');
     <div class="stoq-agent-stage-full">
         <?= view('agent/_office_stage', ['warehouses' => $warehouses, 'pending' => $pending, 'lastRun' => $lastRun, 'openPo' => $openPo ?? 0]) ?>
     </div>
-    <?= view('agent/_chat_panel', ['hasGeminiKey' => $hasGeminiKey]) ?>
+    <?= view('agent/_chat_panel', ['hasGeminiKey' => $hasGeminiKey, 'aiAvailable' => $aiAvailable ?? $hasGeminiKey]) ?>
 </div>
 
 <?php
@@ -168,11 +168,52 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
 <!-- PANEL 3: OTONOMI -->
 <section class="stoq-agent-tab-panel" data-agent-panel="settings" <?= $activeTab !== 'settings' ? 'hidden' : '' ?>>
     <?php if (session()->get('impersonator_id') === null): ?>
+        <?php
+        $geminiSource = $geminiKeySource ?? ($hasGeminiKey ? 'own' : 'none');
+        $geminiStatusLabel = match ($geminiSource) {
+            'own'      => lang('Gemini.active'),
+            'platform' => lang('Gemini.activePlatform'),
+            default    => lang('Gemini.inactive'),
+        };
+        $hasPlat = ! empty($hasPlatformKey);
+        ?>
         <section class="card" id="gemini">
-            <h2 class="stoq-agent-settings-title"><?= lang('Gemini.title') ?> · <?= lang($hasGeminiKey ? 'Gemini.active' : 'Gemini.inactive') ?></h2>
+            <h2 class="stoq-agent-settings-title"><?= lang('Gemini.title') ?> · <?= $geminiStatusLabel ?></h2>
             <p class="stoq-agent-settings-desc">
                 <?= lang('Gemini.description') ?>
             </p>
+            <div class="stoq-agent-options" style="margin-bottom:var(--space-md);">
+                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option" style="justify-content:space-between;align-items:center;gap:12px;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="use_platform">
+                    <span>
+                        <span class="stoq-agent-option-label"><?= lang('Gemini.modePlatform') ?></span>
+                        <span class="stoq-agent-option-desc"><?= lang($hasPlat ? 'Gemini.modePlatformDesc' : 'Gemini.modePlatformUnavailable') ?></span>
+                    </span>
+                    <?php if ($geminiSource === 'platform'): ?>
+                        <span class="badge badge-active">Aktif</span>
+                    <?php elseif ($hasPlat): ?>
+                        <button type="submit" class="btn btn-outline btn-sm"><?= lang('Gemini.usePlatform') ?></button>
+                    <?php else: ?>
+                        <span class="badge badge-inactive">Belum tersedia</span>
+                    <?php endif; ?>
+                </form>
+                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option" style="justify-content:space-between;align-items:center;gap:12px;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="use_own">
+                    <span>
+                        <span class="stoq-agent-option-label"><?= lang('Gemini.modeOwn') ?></span>
+                        <span class="stoq-agent-option-desc"><?= lang('Gemini.modeOwnDesc') ?></span>
+                    </span>
+                    <?php if ($geminiSource === 'own'): ?>
+                        <span class="badge badge-active">Aktif</span>
+                    <?php elseif ($hasGeminiKey): ?>
+                        <button type="submit" class="btn btn-outline btn-sm">Gunakan kunci tersimpan</button>
+                    <?php else: ?>
+                        <span class="badge badge-inactive">Belum diisi</span>
+                    <?php endif; ?>
+                </form>
+            </div>
             <div class="gemini-links">
                 <a class="btn btn-outline" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><?= lang('Gemini.create') ?></a>
                 <a class="btn btn-outline" href="/docs" target="_blank" rel="noopener"><?= lang('Gemini.docs') ?></a>

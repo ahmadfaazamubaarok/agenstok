@@ -6,17 +6,19 @@ use CodeIgniter\Config\BaseConfig;
 
 class AiAgent extends BaseConfig
 {
-    public string $geminiApiKey  = '';
-    public string $geminiModel   = 'gemini-3.5-flash-lite';
-    public int $maxToolRounds    = 5;
-    public int $timeoutSeconds   = 25;
+    public string $geminiApiKey   = '';
+    public string $platformApiKey = '';
+    public string $geminiModel    = 'gemini-3.5-flash-lite';
+    public int $maxToolRounds     = 5;
+    public int $timeoutSeconds    = 25;
 
     public function __construct()
     {
         parent::__construct();
 
-        // Abaikan kredensial global yang mungkin dibaca BaseConfig.
-        $this->geminiApiKey = '';
+        // Key aktif diisi oleh GeminiAgentService::forTenant() (key tenant atau platform).
+        $this->geminiApiKey   = '';
+        $this->platformApiKey = trim((string) env('GEMINI_API_KEY', ''));
 
         $model = trim((string) env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
         if ($model !== '') {

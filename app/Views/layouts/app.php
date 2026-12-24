@@ -25,7 +25,7 @@ $path       = trim(service('uri')->getPath(), '/');
 
 $showAssistant = ! $isPlatform && ! str_starts_with($path, 'agent')
     && in_array($role, [\App\Enums\UserRole::OWNER, \App\Enums\UserRole::WAREHOUSE_ADMIN], true);
-$showAiChat = $showAssistant && \App\Libraries\TenantGeminiKey::exists((int) \App\Libraries\TenantContext::id());
+$showAiChat = $showAssistant && \App\Libraries\GeminiAgentService::isAvailableForTenant((int) \App\Libraries\TenantContext::id());
 
 $isSuperAdmin = $isPlatform && $role === \App\Enums\UserRole::SUPER_ADMIN;
 $homeUrl      = $isSuperAdmin ? '/admin/dashboard' : '/dashboard';

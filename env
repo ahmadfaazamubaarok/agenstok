@@ -37,7 +37,8 @@ SUPERADMIN_EMAIL = admin@example.test
 SUPERADMIN_PASSWORD = GantiPasswordIni123!
 SUPERADMIN_NAME = Super Admin
 
-# Owner memasang API key Gemini di Agen AI → Otonomi.
+# Owner dapat memilih memakai API key platform (jika GEMINI_API_KEY diisi di sini)
+# atau memasang API key Gemini sendiri di Agen AI → Otonomi.
 
 #--------------------------------------------------------------------
 # ENVIRONMENT

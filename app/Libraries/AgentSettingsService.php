@@ -33,6 +33,14 @@ class AgentSettingsService
         'chat_allow_reversal'    => 'Membatalkan (reversal) transaksi',
     ];
 
+    public const GEMINI_MODE_PLATFORM = 'platform';
+    public const GEMINI_MODE_OWN      = 'own';
+
+    public const GEMINI_MODES = [
+        self::GEMINI_MODE_PLATFORM => 'Gunakan API key platform',
+        self::GEMINI_MODE_OWN      => 'Gunakan API key sendiri',
+    ];
+
     public const DEFAULTS = [
         'restock_mode'           => self::RESTOCK_ASK,
         'auto_restock_limit'     => 300000,
@@ -42,6 +50,7 @@ class AgentSettingsService
         'chat_allow_master_data' => true,
         'chat_allow_archive'     => true,
         'chat_allow_reversal'    => true,
+        'gemini_key_mode'        => self::GEMINI_MODE_PLATFORM,
     ];
 
     /** @var array<int, array<string, mixed>> */
@@ -98,6 +107,10 @@ class AgentSettingsService
         }
 
         $old     = $this->get($tenantId);
+        $new['gemini_key_mode'] = isset($input['gemini_key_mode']) && isset(self::GEMINI_MODES[$input['gemini_key_mode']])
+            ? (string) $input['gemini_key_mode']
+            : (string) ($old['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM);
+
         $changes = $this->describeChanges($old, $new);
 
         $db  = Database::connect();
@@ -156,6 +169,43 @@ class AgentSettingsService
         return 'Owner menonaktifkan aksi "' . self::CHAT_PERMISSIONS[$key] . '" untuk agen di Pengaturan Otonomi. Arahkan pengguna melakukannya lewat menu aplikasi.';
     }
 
+    public function setGeminiMode(int $tenantId, int $userId, string $mode): bool
+    {
+        if (! isset(self::GEMINI_MODES[$mode])) {
+            return false;
+        }
+
+        $old = $this->get($tenantId);
+        $new = [];
+        foreach (array_keys(self::DEFAULTS) as $key) {
+            $new[$key] = $old[$key] ?? self::DEFAULTS[$key];
+        }
+        $new['gemini_key_mode'] = $mode;
+
+        $db  = Database::connect();
+        $now = gmdate('Y-m-d H:i:s');
+        $ok  = (bool) $db->query(
+            'INSERT INTO agent_settings (tenant_id, settings_json, updated_by, updated_at) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+            [$tenantId, json_encode($new), $userId, $now]
+        );
+        unset(self::$cache[$tenantId]);
+
+        if ($ok && ($old['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM) !== $mode) {
+            (new AgentActivityService())->log(
+                $tenantId,
+                'user',
+                $userId,
+                'settings.updated',
+                'Sumber API key Gemini diperbarui',
+                self::GEMINI_MODES[$mode],
+                '/agent/settings#gemini'
+            );
+        }
+
+        return $ok;
+    }
+
     public static function clearCache(): void
     {
         self::$cache = [];
@@ -180,6 +230,9 @@ class AgentSettingsService
         }
         if ((bool) $old['detect_dead_stock'] !== $new['detect_dead_stock']) {
             $changes[] = 'Deteksi stok tidak bergerak ' . ($new['detect_dead_stock'] ? 'aktif' : 'nonaktif');
+        }
+        if (($old['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM) !== ($new['gemini_key_mode'] ?? self::GEMINI_MODE_PLATFORM)) {
+            $changes[] = 'Sumber API key Gemini: ' . self::GEMINI_MODES[$new['gemini_key_mode']];
         }
         foreach (self::CHAT_PERMISSIONS as $key => $label) {
             if ((bool) $old[$key] !== $new[$key]) {

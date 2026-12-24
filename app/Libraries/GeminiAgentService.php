@@ -29,10 +29,47 @@ class GeminiAgentService
         $this->httpClient = $httpClient;
     }
 
+    public static function hasPlatformKey(): bool
+    {
+        return (new AiAgent())->platformApiKey !== '';
+    }
+
+    /**
+     * Sumber key efektif untuk tenant: 'own', 'platform', atau 'none'.
+     */
+    public static function keySourceForTenant(int $tenantId): string
+    {
+        $settings = (new AgentSettingsService())->get($tenantId);
+        $mode     = (string) ($settings['gemini_key_mode'] ?? AgentSettingsService::GEMINI_MODE_PLATFORM);
+        $hasOwn   = TenantGeminiKey::exists($tenantId);
+        $hasPlat  = self::hasPlatformKey();
+
+        if ($mode === AgentSettingsService::GEMINI_MODE_OWN) {
+            return $hasOwn ? 'own' : 'none';
+        }
+
+        if ($hasPlat) {
+            return 'platform';
+        }
+
+        return $hasOwn ? 'own' : 'none';
+    }
+
+    public static function isAvailableForTenant(int $tenantId): bool
+    {
+        return self::keySourceForTenant($tenantId) !== 'none';
+    }
+
     public static function forTenant(int $tenantId): self
     {
         $config = new AiAgent();
-        $config->geminiApiKey = TenantGeminiKey::read($tenantId);
+        $source = self::keySourceForTenant($tenantId);
+
+        $config->geminiApiKey = match ($source) {
+            'own'      => TenantGeminiKey::read($tenantId),
+            'platform' => $config->platformApiKey,
+            default    => '',
+        };
 
         return new self($config);
     }

@@ -95,6 +95,11 @@ final class AiAgentTest extends CIUnitTestCase
         $config = config(\Config\Encryption::class);
         $original = $config->key;
         $config->key = random_bytes(32);
+        $prevPlatformKey = getenv('GEMINI_API_KEY');
+        putenv('GEMINI_API_KEY=');
+        unset($_ENV['GEMINI_API_KEY'], $_SERVER['GEMINI_API_KEY']);
+        \App\Libraries\AgentSettingsService::clearCache();
+
         try {
             $key = 'fake-key-for-tenant-test';
             $this->assertTrue(TenantGeminiKey::save($this->tenantId, $key));
@@ -102,13 +107,38 @@ final class AiAgentTest extends CIUnitTestCase
             $this->assertStringNotContainsString($key, base64_decode($row['ciphertext']));
             $this->assertSame($key, TenantGeminiKey::read($this->tenantId));
             $this->assertTrue(GeminiAgentService::forTenant($this->tenantId)->isConfigured());
+            $this->assertSame('own', GeminiAgentService::keySourceForTenant($this->tenantId));
             $this->assertFalse(GeminiAgentService::forTenant($this->tenantId + 1)->isConfigured());
+
+            // Ketika key platform tersedia dan mode default 'platform', tenant lain memakai key platform.
+            putenv('GEMINI_API_KEY=fake-platform-key');
+            $_ENV['GEMINI_API_KEY'] = 'fake-platform-key';
+            $this->assertSame('platform', GeminiAgentService::keySourceForTenant($this->tenantId + 1));
+            $this->assertTrue(GeminiAgentService::forTenant($this->tenantId + 1)->isConfigured());
+
+            // Owner dapat memilih eksplisit memakai key sendiri.
+            (new \App\Libraries\AgentSettingsService())->setGeminiMode(
+                $this->tenantId,
+                $this->ownerId,
+                \App\Libraries\AgentSettingsService::GEMINI_MODE_OWN
+            );
+            $this->assertSame('own', GeminiAgentService::keySourceForTenant($this->tenantId));
+
             $this->assertTrue(TenantGeminiKey::save($this->tenantId, 'replacement'));
             $this->assertSame('replacement', TenantGeminiKey::read($this->tenantId));
             $this->assertTrue(TenantGeminiKey::remove($this->tenantId));
             $this->assertFalse(TenantGeminiKey::exists($this->tenantId));
+            $this->assertSame('none', GeminiAgentService::keySourceForTenant($this->tenantId));
         } finally {
             $config->key = $original;
+            if ($prevPlatformKey === false) {
+                putenv('GEMINI_API_KEY');
+                unset($_ENV['GEMINI_API_KEY'], $_SERVER['GEMINI_API_KEY']);
+            } else {
+                putenv('GEMINI_API_KEY=' . $prevPlatformKey);
+                $_ENV['GEMINI_API_KEY'] = $prevPlatformKey;
+            }
+            \App\Libraries\AgentSettingsService::clearCache();
         }
     }
 
