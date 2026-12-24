@@ -246,7 +246,7 @@ final class AiAgentTest extends CIUnitTestCase
         $respChat->setStatusCode(200);
         $respChat->setBody((string) json_encode([
             'candidates' => [[
-                'content' => ['role' => 'model', 'parts' => [['text' => 'Nota terbaca: 10 pcs Kopi.']]],
+                'content' => ['role' => 'model', 'parts' => [['functionCall' => ['name' => 'clarify_receipt', 'args' => ['question' => '10 pcs Kopi, gudang mana?']]]]],
             ]],
         ]));
 
@@ -283,6 +283,11 @@ final class AiAgentTest extends CIUnitTestCase
         );
 
         $this->assertTrue($result['ok']);
+        $this->assertStringContainsString('gudang mana?', $result['reply']);
+        $this->assertSame([], $result['pending_actions']);
+        $payload = json_decode($bodies[0]['body'], true);
+        $this->assertSame('ANY', $payload['toolConfig']['functionCallingConfig']['mode']);
+        $this->assertNotContains('prepare_create_product', array_column($payload['tools'][0]['functionDeclarations'], 'name'));
         $this->assertStringContainsString('"inlineData"', $bodies[0]['body']);
         $this->assertStringContainsString('image\/jpeg', $bodies[0]['body']);
         $this->assertStringContainsString(base64_encode('jpeg-bytes'), $bodies[0]['body']);
@@ -408,16 +413,33 @@ final class AiAgentTest extends CIUnitTestCase
         $wh = $this->db->table('warehouses')->where('tenant_id', $this->tenantId)->get()->getRowArray();
         $warehouseId = (int) $wh['id'];
 
-        $registry = new AiToolRegistry();
-        $draftRes = $registry->execute('prepare_stock_transaction', [
+        $cfg = new AiAgent();
+        $cfg->geminiApiKey = 'fake-test-key';
+        $call = ['name' => 'prepare_stock_transaction', 'args' => [
             'type'         => 'in',
             'warehouse_id' => $warehouseId,
-            'notes'        => 'Via AI Agent',
             'items'        => [['product_id' => $productId, 'qty' => 15]],
-        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        ]];
+        $response = static function (array $part): Response {
+            $res = new Response(Services::app());
+            $res->setStatusCode(200);
+            $res->setBody(json_encode(['candidates' => [['content' => ['role' => 'model', 'parts' => [$part]]]]]));
 
-        $this->assertSame('pending_confirmation', $draftRes['status'] ?? '');
-        $token = (string) ($draftRes['pending_action']['token'] ?? '');
+            return $res;
+        };
+        $http = $this->createMock(CURLRequest::class);
+        $http->expects($this->exactly(2))->method('request')->willReturn(
+            $response(['functionCall' => ['name' => 'get_accessible_warehouses']]),
+            $response(['functionCall' => $call])
+        );
+        $agent = new GeminiAgentService($cfg, new AiToolRegistry(), $http);
+        $result = $agent->chat($this->ownerId, $this->tenantId, UserRole::OWNER, 'Toko Agenstok',
+            'Nota pembelian', [], 'whatsapp', ['image' => ['mime_type' => 'image/jpeg', 'base64' => base64_encode('jpeg-bytes')]]);
+
+        $this->assertTrue($result['ok'], $result['error'] ?? '');
+        $this->assertCount(1, $result['pending_actions']);
+        $this->assertSame(0, $this->db->table('stock_transactions')->where('tenant_id', $this->tenantId)->countAllResults());
+        $token = $result['pending_actions'][0]['token'];
         $this->assertNotEmpty($token);
 
         $actionSvc  = new AiActionService();
@@ -458,6 +480,7 @@ final class AiAgentTest extends CIUnitTestCase
 
         $msgs = $svc->getMessages((int) $session['id'], $this->tenantId);
         $this->assertCount(2, $msgs);
+        $this->assertSame($msgs[1]['content'], $svc->getRecentHistoryForGemini((int) $session['id'], $this->tenantId, 1)[0]['text']);
 
         $this->assertTrue($svc->deleteSession($this->ownerId, $this->tenantId, (string) $session['uuid']));
         $this->assertCount(0, $svc->getMessages((int) $session['id'], $this->tenantId));

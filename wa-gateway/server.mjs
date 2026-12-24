@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import QRCode from 'qrcode';
 import pino from 'pino';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion, normalizeMessageContent, downloadMediaMessage } from '@whiskeysockets/baileys';
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const TOKEN = process.env.GATEWAY_TOKEN || '';
@@ -69,39 +69,6 @@ async function postWebhook(payload) {
         }
         await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
     }
-}
-
-function textOf(message) {
-    if (!message) return '';
-    return message.conversation
-        || message.extendedTextMessage?.text
-        || message.imageMessage?.caption
-        || message.videoMessage?.caption
-        || message.documentMessage?.caption
-        || message.ephemeralMessage?.message?.conversation
-        || message.ephemeralMessage?.message?.extendedTextMessage?.text
-        || '';
-}
-
-function audioOf(message) {
-    if (!message) return null;
-    return message.audioMessage
-        || message.ephemeralMessage?.message?.audioMessage
-        || null;
-}
-
-function imageOf(message) {
-    if (!message) return null;
-    const img = message.imageMessage
-        || message.ephemeralMessage?.message?.imageMessage
-        || message.viewOnceMessage?.message?.imageMessage
-        || message.viewOnceMessageV2?.message?.imageMessage
-        || null;
-    if (img) return img;
-    const doc = message.documentMessage
-        || message.ephemeralMessage?.message?.documentMessage
-        || null;
-    return doc && String(doc.mimetype || '').startsWith('image/') ? doc : null;
 }
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -214,9 +181,13 @@ async function startSession(key) {
             if (k.fromMe) continue;
             const jid = k.remoteJid || '';
             if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
-            const text = textOf(msg.message);
-            const audioMsg = !text ? audioOf(msg.message) : null;
-            const imageMsg = imageOf(msg.message);
+            const content = normalizeMessageContent(msg.message);
+            if (!content) continue;
+            const doc = content.documentMessage;
+            const imageMsg = content.imageMessage || (doc?.mimetype?.startsWith('image/') ? doc : null);
+            const text = content.conversation || content.extendedTextMessage?.text
+                || imageMsg?.caption || content.videoMessage?.caption || doc?.caption || '';
+            const audioMsg = !text ? content.audioMessage : null;
             if (!text && !audioMsg && !imageMsg) continue;
             const from = phoneFromJid(k.remoteJidAlt) || phoneFromJid(jid);
             if (!from) continue;
@@ -239,7 +210,10 @@ async function startSession(key) {
                 }
             }
             if (imageMsg) {
+                // Tetap tandai foto yang gagal agar caption tidak dianggap perintah teks.
+                payload.image = {};
                 try {
+                    if (Number(imageMsg.fileLength) > MAX_IMAGE_BYTES) throw new Error('Foto melebihi 8 MiB');
                     const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
                     if (buf && buf.length > 0 && buf.length <= MAX_IMAGE_BYTES) {
                         payload.image = {

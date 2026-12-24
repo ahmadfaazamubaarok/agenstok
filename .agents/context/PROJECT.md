@@ -1,6 +1,6 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-24 | Commit: `175a488` + Hybrid Gemini key, UI Agen AI/Sidebar/Dashboard, WA agentic auto-reply & voice note
+> Last updated: 2026-12-24 | Commit: `95749ce` + perbaikan draft nota WhatsApp
 
 ## Ringkasan
 Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
@@ -126,6 +126,7 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-24 - Foto WA JPG/PNG/WebP hingga 8 MiB memakai Gemini mode ANY untuk pencarian, klarifikasi atau satu draft stok masuk/keluar. Stok berubah setelah YA + kode. Riwayat WA memakai 20 pesan terbaru. Gemini TTS dikonversi ke Opus oleh ffmpeg, MP3 sebagai cadangan.
 - 2026-12-24 - **WhatsApp Agen Agentic + Voice Note (Masuk & Keluar)**: tambah migrasi `2026-12-24-000027_CreateUserWhatsappLinks` (`user_whatsapp_links`), `WhatsAppAgentService` (linking OTP sekali pakai `HUBUNGKAN <6-digit>`, routing user terverifikasi `users.is_active=1` ke `GeminiAgentService::forTenant` sesuai role & gudang, konfirmasi aksi `YA`/`BATAL <4-digit>` via `AiActionService`, dedupe/rate-limit/ignore `fromMe`, toggle `wa_agent_enabled`), `WebhookController::whatsapp()` prioritas user internal sebelum supplier, UI linking di `_whatsapp_connect.php`. Tambah dukungan voice note di `wa-gateway/server.mjs` (`downloadMediaMessage` + endpoint `/sessions/:key/send-audio`), `GeminiAgentService::transcribeAudio()`, dan balasan audio MP3 TTS Bahasa Indonesia (`ptt=false` agar bisa diputar di WhatsApp).
 - 2026-12-24 - **Redesign UI Agen AI, Sidebar, Dashboard & Pesanan**: hapus tombol `Asisten AI Beta` dari sidebar agar konsisten; kunci header/footer sidebar dan scroll hanya di `.app-nav` tanpa scrollbar; tampilan 3D full viewport di belakang sidebar & panel chat floating (skala zoom dipertahankan); dock tab **Persetujuan · Aktivitas · Setting** (label `Otonomi` → `Setting`) di tengah bawah membuka slide-up sheet; tombol `+ Sesi`/`Riwayat` chat jadi ikon saja; bubble chat AI & suasana malam 3D + lampu tersinkron ke mode gelap (`data-theme`); klik baris tabel penuh di `/purchase-orders`; hapus kartu Panduan Mulai di dashboard dan pindah widget Usulan Agen ke atas 10 Transaksi Terbaru.
 - 2026-12-24 - **Hybrid API Key Gemini (Platform atau Sendiri)**: tambah `gemini_key_mode` (`platform` default / `own`) di `AgentSettingsService`, kembalikan pembacaan `GEMINI_API_KEY` platform ke `Config\AiAgent::$platformApiKey`, tambah `GeminiAgentService::hasPlatformKey()/keySourceForTenant()/isAvailableForTenant()`, dan UI pemilih sumber kunci di tab Setting (`#gemini`).
