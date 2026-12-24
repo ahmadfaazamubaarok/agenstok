@@ -35,96 +35,6 @@
     </div>
 </div>
 
-<?php if ($isOwner): ?>
-    <?= view('agent/_inbox_widget', [
-        'agentPending'      => $agentPending,
-        'agentPendingCount' => $agentPendingCount,
-        'agentLastRun'      => $agentLastRun,
-        'agentImpact'       => $agentImpact,
-    ]) ?>
-<?php endif; ?>
-
-<?php if (! empty($quest)): ?>
-    <?php
-    $questStorageKey = 'stoq_quest_dismissed_' . \App\Libraries\TenantContext::subdomain();
-    $foundNext       = false;
-    ?>
-    <section class="quest-card" id="onboarding-quest-card" aria-label="Panduan Memulai Agenstok">
-        <div class="quest-header">
-            <div>
-                <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:4px;">
-                    <span class="stoq-brand-chip">Panduan Mulai</span>
-                    <span style="font-size:13px;font-weight:600;color:var(--color-ink-muted);">
-                        <?= esc((string) $quest['completed_count']) ?> / <?= esc((string) $quest['total_count']) ?> langkah selesai (<?= esc((string) $quest['percent']) ?>%)
-                    </span>
-                </div>
-                <h2 style="margin:0;font-size:20px;font-weight:600;color:var(--color-ink-deep);">
-                    <?= $quest['all_done'] ? 'Setup dasar gudang Anda sudah lengkap' : 'Lengkapi data awal agar gudang siap digunakan' ?>
-                </h2>
-            </div>
-
-            <?php if ($quest['all_done']): ?>
-                <button type="button" id="dismiss-quest-btn" class="btn btn-outline" style="min-height:36px;padding:6px 12px;">
-                    Sembunyikan
-                </button>
-            <?php endif; ?>
-        </div>
-
-        <div class="quest-progress-track" role="progressbar" aria-valuenow="<?= esc((string) $quest['percent']) ?>" aria-valuemin="0" aria-valuemax="100">
-            <div class="quest-progress-fill" style="width: <?= esc((string) $quest['percent']) ?>%;"></div>
-        </div>
-
-        <div class="quest-list">
-            <?php foreach ($quest['steps'] as $idx => $step): ?>
-                <?php
-                $isDone = (bool) $step['done'];
-                $isNext = ! $isDone && ! $foundNext;
-                if ($isNext) {
-                    $foundNext = true;
-                }
-                ?>
-                <div class="quest-item <?= $isDone ? 'is-done' : ($isNext ? 'is-next' : '') ?>">
-                    <div class="quest-item-body">
-                        <span class="quest-step-num"><?= $isDone ? '✓' : (string) ($idx + 1) ?></span>
-                        <div>
-                            <div class="quest-item-title"><?= esc($step['title']) ?></div>
-                            <div class="quest-item-desc"><?= esc($step['description']) ?></div>
-                        </div>
-                    </div>
-                    <div>
-                        <?php if ($isDone): ?>
-                            <span class="badge badge-active">✓ Selesai</span>
-                        <?php else: ?>
-                            <a href="<?= esc($step['url']) ?>" class="btn <?= $isNext ? 'btn-primary' : 'btn-outline' ?>" style="min-height:38px;padding:6px 14px;white-space:nowrap;">
-                                <?= esc($step['cta']) ?>
-                            </a>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </section>
-
-    <?php if ($quest['all_done']): ?>
-        <script>
-        (function () {
-            const key = <?= json_encode($questStorageKey) ?>;
-            const card = document.getElementById('onboarding-quest-card');
-            const btn = document.getElementById('dismiss-quest-btn');
-            if (localStorage.getItem(key) === '1' && card) {
-                card.style.display = 'none';
-            }
-            if (btn && card) {
-                btn.addEventListener('click', function () {
-                    localStorage.setItem(key, '1');
-                    card.style.display = 'none';
-                });
-            }
-        })();
-        </script>
-    <?php endif; ?>
-<?php endif; ?>
-
 <?php
 $isOwnerDash = session()->get('auth_role') === \App\Enums\UserRole::OWNER;
 $whUrl       = $isOwnerDash ? '/warehouses' : ($canViewStock ? '/inventory' : '');
@@ -268,6 +178,15 @@ $lowUrl      = $canViewReports ? '/reports/low-stock' : ($canViewStock ? '/inven
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($isOwner): ?>
+    <?= view('agent/_inbox_widget', [
+        'agentPending'      => $agentPending,
+        'agentPendingCount' => $agentPendingCount,
+        'agentLastRun'      => $agentLastRun,
+        'agentImpact'       => $agentImpact,
+    ]) ?>
+<?php endif; ?>
 
 <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-md);">
