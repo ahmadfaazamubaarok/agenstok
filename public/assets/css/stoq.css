@@ -4844,6 +4844,17 @@ input:focus-visible {
     }
 }
 
+.gemini-help { display: grid; gap: var(--space-sm); line-height: 1.5; }
+.gemini-help p { margin: 0 0 var(--space-sm); }
+.gemini-links { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.gemini-help .btn, .gemini-links .btn { min-height: 44px; text-align: center; text-transform: none; white-space: normal; }
+#gemini { scroll-margin-top: 80px; margin-bottom: var(--space-md); }
+.stoq-ai-sidepanel.needs-key { overflow-y: auto; }
+@media (max-width: 1080px) {
+    .stoq-agent-3d-workspace:not(.is-fullscreen) .needs-key { order: -1; height: auto; }
+    .gemini-links .btn { flex: 1 1 230px; }
+}
+
 /* ===== Tombol "Tanya Agen" kontekstual ===== */
 .btn-ask-agent {
     display: inline-flex;

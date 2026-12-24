@@ -7,8 +7,10 @@ use App\Libraries\AgentBriefingService;
 use App\Libraries\AgentImpactService;
 use App\Libraries\AgentProposalService;
 use App\Libraries\AgentSettingsService;
+use App\Libraries\GeminiAgentService;
 use App\Libraries\PermissionService;
 use App\Libraries\TenantContext;
+use App\Libraries\TenantGeminiKey;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Database;
@@ -82,6 +84,7 @@ class AgentInboxController extends BaseController
             'page'       => $page,
             'perPage'    => $perPage,
             'filter'     => $filter,
+            'hasGeminiKey' => TenantGeminiKey::exists($tenantId),
             'settings'   => (new AgentSettingsService())->get($tenantId),
             'warehouses' => $warehouses,
             'openPo'     => (new \App\Libraries\PurchaseOrderService())->countOpen($userId, $tenantId),
@@ -127,6 +130,40 @@ class AgentInboxController extends BaseController
         unset($w);
 
         return $warehouses;
+    }
+
+    public function geminiKey(): ResponseInterface
+    {
+        $input = $this->request->getPost('gemini_key');
+        $remove = $this->request->getPost('action') === 'remove';
+        // Hindari pencatatan API key oleh debug toolbar.
+        $this->request->setGlobal('post', []);
+
+        if (session()->get('impersonator_id') !== null) {
+            return $this->response->setStatusCode(403);
+        }
+
+        $tenantId = (int) TenantContext::id();
+        $back = redirect()->to('/agent/settings#gemini');
+        try {
+            if ($remove) {
+                $saved = TenantGeminiKey::remove($tenantId);
+            } else {
+                $key = is_string($input) ? trim($input) : '';
+                if (! preg_match('/^[A-Za-z0-9_-]{20,256}$/D', $key) || ! (new GeminiAgentService())->verifyKey($key)) {
+                    return $back->with('error', lang('Gemini.invalid'));
+                }
+                $saved = TenantGeminiKey::save($tenantId, $key);
+            }
+        } catch (\Throwable) {
+            $saved = false;
+        }
+
+        if (! $saved) {
+            return $back->with('error', lang('Gemini.failed'));
+        }
+
+        return $back->with('success', lang($remove ? 'Gemini.removed' : 'Gemini.saved'));
     }
 
     public function saveSettings(): RedirectResponse

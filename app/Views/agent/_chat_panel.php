@@ -3,19 +3,24 @@
  * Panel Samping Chat Markas Agen AI (selalu terbuka di kanan).
  */
 ?>
-<aside class="card stoq-ai-sidepanel is-docked" id="stoqAiWorkspaceChat" data-ai-tenant="<?= esc(\App\Libraries\TenantContext::subdomain()) ?>" aria-label="Panel Chat Tim Agen">
+<aside class="card stoq-ai-sidepanel is-docked<?= $hasGeminiKey ? '' : ' needs-key' ?>" id="stoqAiWorkspaceChat" data-ai-tenant="<?= esc(\App\Libraries\TenantContext::subdomain()) ?>" aria-label="Panel Chat Tim Agen">
     <div class="stoq-ai-workspace-head">
         <div>
             <h2 class="stoq-ai-workspace-title">Chat Tim Agen</h2>
-            <div class="stoq-ai-subtitle">Gerbang perintah ke Manajer &amp; Staf AI</div>
+            <div class="stoq-ai-subtitle"><?= $hasGeminiKey ? 'Gerbang perintah ke Manajer &amp; Staf AI' : lang('Gemini.inactive') ?></div>
         </div>
         <div class="stoq-ai-toolbar" style="border:none;padding:0;background:transparent;">
+            <?php if ($hasGeminiKey): ?>
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiNewSessionBtn">+ Sesi</button>
             <button type="button" class="btn btn-outline btn-sm" id="stoqAiHistoryToggleBtn" aria-expanded="false">Riwayat</button>
+            <?php endif; ?>
             <button type="button" class="stoq-ai-popup-close" id="stoqAiPopupClose" aria-label="Tutup chat">&times;</button>
         </div>
     </div>
 
+    <?php if (! $hasGeminiKey): ?>
+        <?= view('agent/_gemini_help') ?>
+    <?php else: ?>
     <div class="stoq-ai-history-panel" id="stoqAiHistoryPanel" hidden></div>
 
     <div class="stoq-ai-messages stoq-ai-workspace-messages" id="stoqAiMessages">
@@ -35,4 +40,5 @@
         <textarea class="form-input stoq-ai-input" id="stoqAiInput" rows="1" maxlength="4000" placeholder="Ketik perintah..." autocomplete="off" required aria-label="Pesan untuk Asisten AI"></textarea>
         <button type="submit" class="btn btn-primary stoq-ai-send" id="stoqAiSendBtn">Kirim</button>
     </form>
+    <?php endif; ?>
 </aside>

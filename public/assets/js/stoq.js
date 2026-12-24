@@ -278,6 +278,12 @@
             return;
         }
 
+        if (e.target.closest('[data-ask-agent]') && document.getElementById('geminiSetup')) {
+            e.preventDefault();
+            openStoqModal('geminiSetup');
+            return;
+        }
+
         var openTrigger = e.target.closest('[data-modal-open]');
         if (openTrigger) {
             e.preventDefault();

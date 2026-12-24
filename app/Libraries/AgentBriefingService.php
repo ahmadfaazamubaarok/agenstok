@@ -5,7 +5,6 @@ namespace App\Libraries;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Enums\UserRole;
-use Config\AiAgent;
 use Config\Database;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -37,7 +36,7 @@ class AgentBriefingService
     public function __construct(?AgentProposalService $proposals = null, ?bool $useAi = null)
     {
         $this->proposals = $proposals ?? new AgentProposalService();
-        $this->useAi     = $useAi ?? (new AiAgent())->isConfigured();
+        $this->useAi     = $useAi ?? true;
     }
 
     /**
@@ -467,7 +466,7 @@ class AgentBriefingService
             return $template;
         }
 
-        $narrative = (new GeminiAgentService())->narrate(
+        $narrative = GeminiAgentService::forTenant($tenantId)->narrate(
             "Tulis ringkasan rapat pagi gudang dalam 2 kalimat Bahasa Indonesia yang ringkas untuk pemilik toko. "
             . "Jangan menambah angka di luar data. Data: " . $template
         );

@@ -15,7 +15,8 @@ class AiAgent extends BaseConfig
     {
         parent::__construct();
 
-        $this->geminiApiKey = trim((string) env('GEMINI_API_KEY', ''));
+        // Abaikan kredensial global yang mungkin dibaca BaseConfig.
+        $this->geminiApiKey = '';
 
         $model = trim((string) env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
         if ($model !== '') {

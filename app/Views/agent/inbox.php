@@ -26,7 +26,7 @@ $limit     = (int) $val('auto_restock_limit');
     <div class="stoq-agent-stage-full">
         <?= view('agent/_office_stage', ['warehouses' => $warehouses, 'pending' => $pending, 'lastRun' => $lastRun, 'openPo' => $openPo ?? 0]) ?>
     </div>
-    <?= view('agent/_chat_panel') ?>
+    <?= view('agent/_chat_panel', ['hasGeminiKey' => $hasGeminiKey]) ?>
 </div>
 
 <?php
@@ -167,6 +167,31 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
 
 <!-- PANEL 3: OTONOMI -->
 <section class="stoq-agent-tab-panel" data-agent-panel="settings" <?= $activeTab !== 'settings' ? 'hidden' : '' ?>>
+    <?php if (session()->get('impersonator_id') === null): ?>
+        <section class="card" id="gemini">
+            <h2 class="stoq-agent-settings-title"><?= lang('Gemini.title') ?> · <?= lang($hasGeminiKey ? 'Gemini.active' : 'Gemini.inactive') ?></h2>
+            <p class="stoq-agent-settings-desc">
+                <?= lang('Gemini.description') ?>
+            </p>
+            <div class="gemini-links">
+                <a class="btn btn-outline" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><?= lang('Gemini.create') ?></a>
+                <a class="btn btn-outline" href="/docs" target="_blank" rel="noopener"><?= lang('Gemini.docs') ?></a>
+            </div>
+            <form method="post" action="/agent/settings/gemini" class="form-group stoq-agent-settings">
+                <?= csrf_field() ?>
+                <label for="gemini_key" class="form-label"><?= lang('Gemini.title') ?></label>
+                <input type="password" class="form-input" id="gemini_key" name="gemini_key" autocomplete="new-password" maxlength="256" required>
+                <button type="submit" class="btn btn-primary"><?= lang($hasGeminiKey ? 'Gemini.replace' : 'Gemini.save') ?></button>
+            </form>
+            <?php if ($hasGeminiKey): ?>
+                <form method="post" action="/agent/settings/gemini">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="remove">
+                    <button type="submit" class="btn btn-outline"><?= lang('Gemini.remove') ?></button>
+                </form>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
     <?= view('agent/_whatsapp_connect') ?>
 
     <form method="post" action="/agent/settings" class="stoq-agent-settings">

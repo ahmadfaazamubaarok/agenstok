@@ -11,6 +11,7 @@ use App\Libraries\AiToolRegistry;
 use App\Libraries\GeminiAgentService;
 use App\Libraries\PermissionService;
 use App\Libraries\TenantContext;
+use App\Libraries\TenantGeminiKey;
 use App\Models\TenantEntityModel;
 use CodeIgniter\HTTP\CURLRequest;
 use CodeIgniter\HTTP\Response;
@@ -89,6 +90,28 @@ final class AiAgentTest extends CIUnitTestCase
         ]);
     }
 
+    public function testGeminiKeyIsEncryptedAndScopedToTenant(): void
+    {
+        $config = config(\Config\Encryption::class);
+        $original = $config->key;
+        $config->key = random_bytes(32);
+        try {
+            $key = 'fake-key-for-tenant-test';
+            $this->assertTrue(TenantGeminiKey::save($this->tenantId, $key));
+            $row = $this->db->table('tenant_gemini_keys')->get()->getRowArray();
+            $this->assertStringNotContainsString($key, base64_decode($row['ciphertext']));
+            $this->assertSame($key, TenantGeminiKey::read($this->tenantId));
+            $this->assertTrue(GeminiAgentService::forTenant($this->tenantId)->isConfigured());
+            $this->assertFalse(GeminiAgentService::forTenant($this->tenantId + 1)->isConfigured());
+            $this->assertTrue(TenantGeminiKey::save($this->tenantId, 'replacement'));
+            $this->assertSame('replacement', TenantGeminiKey::read($this->tenantId));
+            $this->assertTrue(TenantGeminiKey::remove($this->tenantId));
+            $this->assertFalse(TenantGeminiKey::exists($this->tenantId));
+        } finally {
+            $config->key = $original;
+        }
+    }
+
     public function testChatReturnsErrorWhenApiKeyMissing(): void
     {
         $cfg               = new AiAgent();
@@ -98,7 +121,7 @@ final class AiAgentTest extends CIUnitTestCase
         $result = $agent->chat($this->ownerId, $this->tenantId, UserRole::OWNER, 'Toko Agenstok', 'Cek stok');
 
         $this->assertFalse($result['ok']);
-        $this->assertStringContainsString('GEMINI_API_KEY', (string) ($result['error'] ?? ''));
+        $this->assertStringContainsString('API key Gemini', (string) ($result['error'] ?? ''));
     }
 
     public function testToolRegistryRespectsWarehouseAdminPermissions(): void

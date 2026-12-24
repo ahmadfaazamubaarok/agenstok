@@ -29,6 +29,27 @@ class GeminiAgentService
         $this->httpClient = $httpClient;
     }
 
+    public static function forTenant(int $tenantId): self
+    {
+        $config = new AiAgent();
+        $config->geminiApiKey = TenantGeminiKey::read($tenantId);
+
+        return new self($config);
+    }
+
+    public function verifyKey(#[\SensitiveParameter] string $key): bool
+    {
+        $client = $this->httpClient ?? Services::curlrequest([], null, null, false);
+        $response = $client->request('GET', self::API_BASE . rawurlencode($this->config->geminiModel), [
+            'headers' => ['x-goog-api-key' => $key],
+            'http_errors' => false,
+            'allow_redirects' => false,
+            'timeout' => 10,
+        ]);
+
+        return $response->getStatusCode() === 200;
+    }
+
     public function isConfigured(): bool
     {
         return $this->config->isConfigured();
@@ -63,7 +84,7 @@ class GeminiAgentService
         if (! $this->isConfigured()) {
             return [
                 'ok'    => false,
-                'error' => 'API key Gemini belum dikonfigurasi. Isi GEMINI_API_KEY pada file .env terlebih dahulu.',
+                'error' => lang('Gemini.disabled'),
             ];
         }
 
@@ -472,8 +493,7 @@ PROMPT;
 
         $decoded = json_decode($raw['body'], true);
         if ($raw['status'] < 200 || $raw['status'] >= 300) {
-            $apiMsg = is_array($decoded) ? (string) ($decoded['error']['message'] ?? '') : '';
-            log_message('error', 'Gemini API error (' . $raw['status'] . '): ' . $apiMsg);
+            log_message('error', 'Gemini API error HTTP ' . $raw['status']);
 
             if (in_array($raw['status'], [429, 503], true)) {
                 return [
@@ -484,7 +504,7 @@ PROMPT;
 
             return [
                 'ok'    => false,
-                'error' => $apiMsg !== '' ? 'Gemini API error: ' . $apiMsg : 'Gemini API mengembalikan status ' . $raw['status'],
+                'error' => 'Gemini API mengembalikan status ' . $raw['status'],
             ];
         }
 
@@ -552,6 +572,7 @@ PROMPT;
                 'content'       => $jsonBody,
                 'timeout'       => $this->config->timeoutSeconds,
                 'ignore_errors' => true,
+                'follow_location' => 0,
             ],
         ]);
 

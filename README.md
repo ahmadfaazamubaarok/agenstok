@@ -45,7 +45,7 @@ Prasyarat: Docker dan Docker Compose.
    | `database.default.database` / `database.default.username` / `database.default.password` | Kredensial database aplikasi |
    | `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | Password MySQL untuk container; `MYSQL_PASSWORD` harus sama dengan `database.default.password` |
    | `WA_GATEWAY_TOKEN` | Token acak panjang, dipakai bersama aplikasi dan wa-gateway |
-   | `GEMINI_API_KEY` | API key Gemini untuk agen (opsional; tanpa ini fitur agen nonaktif) |
+   | `encryption.key` | Kunci enkripsi API key per bisnis. Jalankan `php spark key:generate` sekali jika kosong dan simpan cadangannya. Owner mengaktifkan Gemini di Agen AI → Otonomi. |
    | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_NAME` | Akun admin platform awal |
    | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Login Google (opsional) |
    | `tenant.baseDomain` / `tenant.appHost` | Domain dasar tenant dan host aplikasi |

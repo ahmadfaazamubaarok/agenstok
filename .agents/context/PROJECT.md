@@ -1,6 +1,6 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-19 | Commit: `e59aa12` + Fitur manajemen artikel & `/docs`, pindah deploy ke VPS
+> Last updated: 2026-12-24 | Commit: `30e1f8e` + Gemini per tenant
 
 ## Ringkasan
 Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
@@ -82,7 +82,7 @@ docker compose exec app php vendor/bin/phpunit
 - `tenant.appHost` - Host platform Super Admin (`app.localhost` di dev, `app.bakekok.web.id` di produksi)
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` - Kredensial OAuth 2.0 Google (`GOOGLE_REDIRECT_URI` = `https://<appHost>/auth/google/callback`)
 - `SUPERADMIN_NAME`, `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD` - Kredensial awal seeder Super Admin (hanya di `.env`, jangan dicatat nilainya)
-- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_MAX_TOOL_ROUNDS`, `GEMINI_TIMEOUT` - Konfigurasi AI Agent Gemini (`Config\AiAgent`)
+- `encryption.key` untuk enkripsi API key Gemini per tenant. `GEMINI_MODEL`, `GEMINI_MAX_TOOL_ROUNDS`, `GEMINI_TIMEOUT` tetap global.
 - `database.default.hostname` - Host MySQL (`db` di Docker, `localhost` di Hostinger)
 - `database.default.database` - Nama database (`stoq`)
 - `database.default.username` - User database
@@ -125,6 +125,7 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-24 - Owner memasang/menghapus API key di Agen AI → Otonomi (POST /agent/settings/gemini). Migrasi 000026 tenant_gemini_keys, TenantGeminiKey, GeminiAgentService::forTenant untuk chat, rencana, rapat dan WhatsApp. Biaya Gemini opsional per bisnis. Jalankan php spark key:generate hanya jika encryption.key kosong.
 - 2026-12-19 - **Catat migrasi deploy ke VPS**: perbarui status produksi, catatan deploy (migrasi, seeder artikel, izin `public/uploads/articles/`, ekstensi `gd`), dan ganti keputusan Hostinger Shared Hosting menjadi VPS di `PROJECT.md`.
 - 2026-12-19 - **Manajemen Artikel & Dokumentasi Publik (`/docs`)**: tambah migrasi `2026-12-19-000024_CreateArticlesTables` (`article_categories`, `articles`), `ArticleSeeder` (4 kategori + 4 panduan awal), `ArticleCategoryModel`, `ArticleModel`, `ArticleImageService` (upload gambar ke `public/uploads/articles/YYYY/MM/` dengan `.htaccess` anti-PHP, auto-optimasi WebP maks 1600px bila GD tersedia, tolak `data:image/*;base64` agar DB tetap ringan), `ArticleRenderer` (Markdown → HTML aman + auto TOC & estimasi waktu baca), `ArticleService`, `Admin\ArticleController` (`/admin/articles`, `/admin/article-categories`), `DocsController` (`/docs`, `/docs/category/{slug}`, `/docs/{slug}` layout 3 kolom + scroll-spy TOC), `public/assets/css/docs.css`, menu sidebar Super Admin, dan integrasi 3 artikel terbit di `#blog` landing page.
 - 2026-12-10 - **Lengkapi Seluruh Tool Olah Data AI & Auto-Retry**: tambah `prepare_update_product`, `prepare_create/update_warehouse`, `prepare_create/update_category`, `prepare_create/update_unit`, `prepare_archive_restore_entity`, dan `prepare_reverse_transaction` di `AiToolRegistry` + `AiActionService`, serta auto-retry (maks 2x pada status 429/503) di `GeminiAgentService`.

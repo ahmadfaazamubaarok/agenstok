@@ -166,6 +166,11 @@ class AiAgentController extends BaseController
             ]);
         }
 
+        $agent = GeminiAgentService::forTenant($tenantId);
+        if (! $agent->isConfigured()) {
+            return $this->planJson(['ok' => false, 'error' => lang('Gemini.disabled')], 409);
+        }
+
         $historySvc = new AiChatHistoryService();
         $session    = $sessionUuid !== '' ? $historySvc->findSessionByUuid($userId, $tenantId, $sessionUuid) : null;
         if ($session === null) {
@@ -175,7 +180,6 @@ class AiAgentController extends BaseController
         $sessionId = (int) $session['id'];
         $history   = $historySvc->getRecentHistoryForGemini($sessionId, $tenantId, 10);
 
-        $agent  = new GeminiAgentService();
         $result = $agent->chat($userId, $tenantId, $userRole, $tenantName, $message, $history, 'web');
 
         $planData = null;
@@ -340,7 +344,7 @@ class AiAgentController extends BaseController
 
         $res = (new AgentPlanService())->runNextStep(
             $plan,
-            new GeminiAgentService(),
+            GeminiAgentService::forTenant((int) TenantContext::id()),
             (string) session()->get('auth_role'),
             TenantContext::name()
         );

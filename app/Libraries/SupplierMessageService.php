@@ -291,7 +291,7 @@ class SupplierMessageService
     private function summarize(int $tenantId, array $supplier, string $text, ?int $poId, ?GeminiAgentService $agent): ?string
     {
         try {
-            $agent = $agent ?? new GeminiAgentService();
+            $agent = $agent ?? GeminiAgentService::forTenant($tenantId);
             if (! $agent->isConfigured()) {
                 return null;
             }
