@@ -145,6 +145,57 @@ class GeminiAgentService
     }
 
     /**
+     * Ucapkan teks dengan suara natural Gemini TTS (jauh lebih manusiawi
+     * daripada TTS Google Translate). Hasilnya PCM 16-bit mono 24 kHz;
+     * gateway WhatsApp yang mengonversinya menjadi OGG/Opus untuk voice note.
+     *
+     * @return array{base64: string, mime_type: string}|null
+     */
+    public function synthesizeSpeech(string $text): ?array
+    {
+        $text = trim($text);
+        if (! $this->isConfigured() || $text === '') {
+            return null;
+        }
+
+        $model = trim((string) env('GEMINI_TTS_MODEL', 'gemini-2.5-flash-preview-tts')) ?: 'gemini-2.5-flash-preview-tts';
+        $voice = trim((string) env('GEMINI_TTS_VOICE', 'Aoede')) ?: 'Aoede';
+        $payload = [
+            'contents' => [[
+                'role'  => 'user',
+                'parts' => [[
+                    'text' => 'Ucapkan teks berikut dalam Bahasa Indonesia dengan suara yang hangat, santai, dan natural seperti voice note WhatsApp dari rekan kerja. Tempo sedang, jeda wajar di tanda baca, jangan terdengar seperti robot membaca. Teksnya: ' . $text,
+                ]],
+            ]],
+            'generationConfig' => [
+                'responseModalities' => ['AUDIO'],
+                'speechConfig'       => [
+                    'voiceConfig' => [
+                        'prebuiltVoiceConfig' => ['voiceName' => $voice],
+                    ],
+                ],
+            ],
+        ];
+
+        $response = $this->callGemini($payload, $model);
+        if (! ($response['ok'] ?? false)) {
+            log_message('warning', 'Gemini synthesizeSpeech gagal: ' . ($response['error'] ?? '-'));
+
+            return null;
+        }
+
+        $parts = $response['data']['candidates'][0]['content']['parts'] ?? [];
+        foreach (is_array($parts) ? $parts : [] as $part) {
+            $data = $part['inlineData']['data'] ?? null;
+            if (is_string($data) && $data !== '') {
+                return ['base64' => $data, 'mime_type' => 'audio/pcm;rate=24000'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Jalankan percakapan agentic dengan Gemini + tool calling read-only.
      *
      * Opsi:
@@ -152,7 +203,7 @@ class GeminiAgentService
      * - plan_context (string): konteks saat menjalankan satu langkah dari rencana yang sudah disetujui.
      *
      * @param list<array{role: string, text: string}> $history
-     * @param array{allow_plan?: bool, plan_context?: string} $options
+     * @param array{allow_plan?: bool, plan_context?: string, image?: array{base64: string, mime_type: string}} $options
      * @return array{ok: bool, reply?: string, error?: string, tools_used?: list<string>, steps?: list<array<string, mixed>>, pending_actions?: list<array<string, mixed>>, plan?: array{goal: string, steps: list<array{title: string, instruction: string}>}}
      */
     public function chat(
@@ -183,7 +234,8 @@ class GeminiAgentService
         if ($allowPlan) {
             $declarations[] = self::planDeclaration();
         }
-        $contents       = $this->buildInitialContents($history, $message);
+        $image          = is_array($options['image'] ?? null) ? $options['image'] : null;
+        $contents       = $this->buildInitialContents($history, $message, $image);
         $toolsUsed      = [];
         $pendingActions = [];
         $steps          = [];
@@ -493,9 +545,10 @@ class GeminiAgentService
 
     /**
      * @param list<array{role: string, text: string}> $history
+     * @param array{base64: string, mime_type: string}|null $image
      * @return list<array<string, mixed>>
      */
-    private function buildInitialContents(array $history, string $message): array
+    private function buildInitialContents(array $history, string $message, ?array $image = null): array
     {
         $contents = [];
         foreach (array_slice($history, -8) as $turn) {
@@ -509,9 +562,18 @@ class GeminiAgentService
             }
         }
 
+        $parts = [['text' => $message]];
+        if ($image !== null && ($image['base64'] ?? '') !== '') {
+            $parts[] = [
+                'inlineData' => [
+                    'mimeType' => (string) ($image['mime_type'] ?? 'image/jpeg'),
+                    'data'     => (string) $image['base64'],
+                ],
+            ];
+        }
         $contents[] = [
             'role'  => 'user',
-            'parts' => [['text' => $message]],
+            'parts' => $parts,
         ];
 
         return $contents;
@@ -547,11 +609,11 @@ PROMPT;
      * @param array<string, mixed> $payload
      * @return array{ok: bool, data?: array<string, mixed>, error?: string}
      */
-    private function callGemini(array $payload): array
+    private function callGemini(array $payload, ?string $model = null): array
     {
         // API key lewat header x-goog-api-key, bukan query string, agar tidak
         // tercatat di log proxy/server yang menyimpan URL.
-        $url  = self::API_BASE . rawurlencode($this->config->geminiModel) . ':generateContent';
+        $url  = self::API_BASE . rawurlencode($model ?? $this->config->geminiModel) . ':generateContent';
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
         if ($json === false) {

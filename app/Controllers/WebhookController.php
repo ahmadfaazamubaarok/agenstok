@@ -39,6 +39,7 @@ class WebhookController extends BaseController
         $waMessageId = isset($payload['id']) ? (string) $payload['id'] : null;
         $fromMe      = ! empty($payload['fromMe']);
         $audio       = is_array($payload['audio'] ?? null) ? $payload['audio'] : null;
+        $image       = is_array($payload['image'] ?? null) ? $payload['image'] : null;
 
         // Prioritas 1: user internal terverifikasi (Owner / Admin Gudang) atau kode OTP linking.
         $agentRes = (new WhatsAppAgentService($gateway))->handleIncoming(
@@ -47,7 +48,8 @@ class WebhookController extends BaseController
             $text,
             $waMessageId,
             $fromMe,
-            $audio
+            $audio,
+            $image
         );
         if (! empty($agentRes['handled'])) {
             return $this->response->setJSON([

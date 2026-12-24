@@ -17,6 +17,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import QRCode from 'qrcode';
 import pino from 'pino';
 import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
@@ -87,6 +88,39 @@ function audioOf(message) {
     return message.audioMessage
         || message.ephemeralMessage?.message?.audioMessage
         || null;
+}
+
+function imageOf(message) {
+    if (!message) return null;
+    const img = message.imageMessage
+        || message.ephemeralMessage?.message?.imageMessage
+        || message.viewOnceMessage?.message?.imageMessage
+        || message.viewOnceMessageV2?.message?.imageMessage
+        || null;
+    if (img) return img;
+    const doc = message.documentMessage
+        || message.ephemeralMessage?.message?.documentMessage
+        || null;
+    return doc && String(doc.mimetype || '').startsWith('image/') ? doc : null;
+}
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+// PCM mentah (hasil Gemini TTS) -> OGG/Opus agar WhatsApp menampilkannya
+// sebagai voice note asli (ptt). Membutuhkan ffmpeg di image gateway.
+function pcmToOpus(buf, rate) {
+    return new Promise((resolve, reject) => {
+        const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error',
+            '-f', 's16le', '-ar', String(rate || 24000), '-ac', '1', '-i', 'pipe:0',
+            '-c:a', 'libopus', '-b:a', '32k', '-f', 'ogg', 'pipe:1']);
+        const chunks = [];
+        ff.stdout.on('data', (c) => chunks.push(c));
+        ff.on('error', reject);
+        ff.on('close', (code) => code === 0 && chunks.length
+            ? resolve(Buffer.concat(chunks))
+            : reject(new Error('ffmpeg gagal mengonversi audio (kode ' + code + ').')));
+        ff.stdin.end(buf);
+    });
 }
 
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
@@ -182,7 +216,8 @@ async function startSession(key) {
             if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
             const text = textOf(msg.message);
             const audioMsg = !text ? audioOf(msg.message) : null;
-            if (!text && !audioMsg) continue;
+            const imageMsg = imageOf(msg.message);
+            if (!text && !audioMsg && !imageMsg) continue;
             const from = phoneFromJid(k.remoteJidAlt) || phoneFromJid(jid);
             if (!from) continue;
 
@@ -201,6 +236,19 @@ async function startSession(key) {
                 } catch (e) {
                     logger.warn({ err: e.message }, 'gagal mengunduh voice note');
                     continue;
+                }
+            }
+            if (imageMsg) {
+                try {
+                    const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+                    if (buf && buf.length > 0 && buf.length <= MAX_IMAGE_BYTES) {
+                        payload.image = {
+                            base64: buf.toString('base64'),
+                            mime_type: String(imageMsg.mimetype || 'image/jpeg').split(';')[0].trim() || 'image/jpeg'
+                        };
+                    }
+                } catch (e) {
+                    logger.warn({ err: e.message }, 'gagal mengunduh foto masuk');
                 }
             }
             await postWebhook(payload);
@@ -275,8 +323,19 @@ async function sendAudio(key, to, base64, mimetype, ptt) {
     if (!base64 || typeof base64 !== 'string') return { ok: false, error: 'Data audio kosong.' };
     if (MOCK) return { ok: true, id: 'MOCKAUDIO-' + crypto.randomUUID() };
 
-    const buf = Buffer.from(base64, 'base64');
+    let buf = Buffer.from(base64, 'base64');
     if (!buf.length || buf.length > MAX_AUDIO_BYTES) return { ok: false, error: 'Ukuran audio tidak valid.' };
+    let mime = String(mimetype || 'audio/mpeg');
+    if (mime.startsWith('audio/pcm')) {
+        const rate = parseInt((mime.match(/rate=(\d+)/) || [])[1] || '24000', 10);
+        try {
+            buf = await pcmToOpus(buf, rate);
+            mime = 'audio/ogg; codecs=opus';
+            ptt = true;
+        } catch (e) {
+            return { ok: false, error: e.message };
+        }
+    }
 
     const jid = digits + '@s.whatsapp.net';
     try {
@@ -284,7 +343,7 @@ async function sendAudio(key, to, base64, mimetype, ptt) {
         if (!exists || !exists.exists) return { ok: false, error: 'Nomor ' + digits + ' tidak terdaftar di WhatsApp.' };
         const sent = await s.sock.sendMessage(exists.jid || jid, {
             audio: buf,
-            mimetype: String(mimetype || 'audio/mpeg'),
+            mimetype: mime,
             ptt: Boolean(ptt)
         });
         return { ok: true, id: sent?.key?.id || null };

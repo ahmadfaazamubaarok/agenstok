@@ -237,6 +237,62 @@ final class AiAgentTest extends CIUnitTestCase
         $this->assertSame('Mengambil daftar gudang yang bisa diakses', $step['label']);
     }
 
+    public function testChatWithImageSendsInlineDataAndSpeechReturnsPcm(): void
+    {
+        $cfg               = new AiAgent();
+        $cfg->geminiApiKey = 'fake-test-key';
+
+        $respChat = new Response(Services::app());
+        $respChat->setStatusCode(200);
+        $respChat->setBody((string) json_encode([
+            'candidates' => [[
+                'content' => ['role' => 'model', 'parts' => [['text' => 'Nota terbaca: 10 pcs Kopi.']]],
+            ]],
+        ]));
+
+        $respTts = new Response(Services::app());
+        $respTts->setStatusCode(200);
+        $respTts->setBody((string) json_encode([
+            'candidates' => [[
+                'content' => ['role' => 'model', 'parts' => [[
+                    'inlineData' => ['mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode('pcm-bytes')],
+                ]]],
+            ]],
+        ]));
+
+        $bodies = [];
+        $mockHttp = $this->createMock(CURLRequest::class);
+        $mockHttp->expects($this->exactly(2))
+            ->method('request')
+            ->willReturnCallback(function (string $method, string $url, array $opts) use (&$bodies, $respChat, $respTts) {
+                $bodies[] = ['url' => $url, 'body' => (string) ($opts['body'] ?? '')];
+
+                return str_contains($url, 'tts') ? $respTts : $respChat;
+            });
+
+        $agent  = new GeminiAgentService($cfg, new AiToolRegistry(), $mockHttp);
+        $result = $agent->chat(
+            $this->ownerId,
+            $this->tenantId,
+            UserRole::OWNER,
+            'Toko Agenstok',
+            'Baca nota ini',
+            [],
+            'whatsapp',
+            ['allow_plan' => false, 'image' => ['base64' => base64_encode('jpeg-bytes'), 'mime_type' => 'image/jpeg']]
+        );
+
+        $this->assertTrue($result['ok']);
+        $this->assertStringContainsString('"inlineData"', $bodies[0]['body']);
+        $this->assertStringContainsString('image\/jpeg', $bodies[0]['body']);
+        $this->assertStringContainsString(base64_encode('jpeg-bytes'), $bodies[0]['body']);
+
+        $speech = $agent->synthesizeSpeech('Stok kopi tersisa sepuluh.');
+        $this->assertSame(base64_encode('pcm-bytes'), $speech['base64'] ?? null);
+        $this->assertSame('audio/pcm;rate=24000', $speech['mime_type'] ?? null);
+        $this->assertStringContainsString('"responseModalities":["AUDIO"]', $bodies[1]['body']);
+    }
+
     public function testStepsTraceMarksDraftAndDeniedTools(): void
     {
         $cfg               = new AiAgent();

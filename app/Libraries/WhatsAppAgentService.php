@@ -96,6 +96,7 @@ class WhatsAppAgentService
      * (agar webhook bisa meneruskannya ke alur supplier).
      *
      * @param array<string, mixed>|null $audio Data voice note opsional {base64, mime_type, seconds}
+     * @param array<string, mixed>|null $image Data foto opsional {base64, mime_type}, mis. foto nota
      * @return array{handled: bool, replied?: bool, reason?: string}
      */
     public function handleIncoming(
@@ -104,7 +105,8 @@ class WhatsAppAgentService
         string $text,
         ?string $waMessageId = null,
         bool $fromMe = false,
-        ?array $audio = null
+        ?array $audio = null,
+        ?array $image = null
     ): array {
         if ($fromMe) {
             return ['handled' => true, 'replied' => false, 'reason' => 'from_me'];
@@ -113,7 +115,8 @@ class WhatsAppAgentService
         $phone    = SupplierService::normalizePhone($fromPhone);
         $text     = trim(str_replace("\r\n", "\n", $text));
         $hasAudio = is_array($audio) && ! empty($audio['base64']) && is_string($audio['base64']);
-        if ($phone === null || ($text === '' && ! $hasAudio)) {
+        $image    = self::validImage($image);
+        if ($phone === null || ($text === '' && ! $hasAudio && $image === null)) {
             return ['handled' => false];
         }
 
@@ -198,7 +201,19 @@ class WhatsAppAgentService
                 ];
             }
 
-            $historySvc->appendMessage($sessionId, $tenantId, 'user', $text);
+            if ($image !== null) {
+                $caption = $text;
+                $text    = 'Pengguna mengirim foto (terlampir) lewat WhatsApp'
+                    . ($caption !== '' ? ' dengan keterangan: "' . $caption . '"' : ' tanpa keterangan') . ".\n"
+                    . 'Tugasmu: baca foto itu. Bila itu nota/struk/faktur pembelian atau penjualan, sebutkan item, jumlah, dan harga yang terbaca, '
+                    . 'lalu cocokkan dengan produk yang ada memakai tool baca dan siapkan DRAFT transaksi stok yang sesuai '
+                    . '(nota pembelian = transaksi masuk, nota penjualan/pengiriman = transaksi keluar) memakai prepare_stock_transaction. '
+                    . 'Jangan mengarang item, jumlah, harga, produk, atau gudang yang tidak terbaca/tidak ditemukan; '
+                    . 'bila gudang tujuan, arah transaksi, atau produknya tidak jelas, tanyakan dulu sebelum membuat draft. '
+                    . 'Bila foto bukan nota, jelaskan singkat isinya dan tawarkan bantuan terkait stok.';
+            }
+
+            $historySvc->appendMessage($sessionId, $tenantId, 'user', $image !== null ? '[Foto] ' . $text : $text);
 
             $tenantName = TenantContext::name();
             $result     = $agent->chat(
@@ -209,7 +224,7 @@ class WhatsAppAgentService
                 $text,
                 $history,
                 'whatsapp',
-                ['allow_plan' => false]
+                ['allow_plan' => false, 'image' => $image]
             );
 
             if (! ($result['ok'] ?? false)) {
@@ -253,13 +268,19 @@ class WhatsAppAgentService
 
             // Jika pengguna mengirim voice note, kirim juga balasan suara (TTS Bahasa Indonesia).
             if ($incomingWasAudio) {
-                $mp3Base64 = $this->synthesizeIndonesianMp3($reply);
-                if ($mp3Base64 !== null) {
-                    // Kirim MP3 dengan ptt=false agar bisa langsung diputar di WhatsApp (ptt=true mewajibkan OGG/Opus).
-                    $audioRes = $this->gateway->sendAudio($tenantId, $phone, $mp3Base64, 'audio/mpeg', false);
-                    if (! ($audioRes['ok'] ?? false)) {
-                        log_message('warning', 'WhatsAppAgentService gagal kirim balasan audio: ' . ($audioRes['error'] ?? '-'));
-                    }
+                // Suara natural Gemini TTS (PCM, gateway konversi ke OGG/Opus jadi voice note asli);
+                // bila gagal, fallback TTS Google Translate (MP3, ptt=false).
+                $speech = $agent->synthesizeSpeech(self::speechText($reply));
+                if ($speech !== null) {
+                    $audioRes = $this->gateway->sendAudio($tenantId, $phone, $speech['base64'], $speech['mime_type'], true);
+                } else {
+                    $mp3Base64 = $this->synthesizeIndonesianMp3($reply);
+                    $audioRes  = $mp3Base64 !== null
+                        ? $this->gateway->sendAudio($tenantId, $phone, $mp3Base64, 'audio/mpeg', false)
+                        : ['ok' => false, 'error' => 'TTS gagal'];
+                }
+                if (! ($audioRes['ok'] ?? false)) {
+                    log_message('warning', 'WhatsAppAgentService gagal kirim balasan audio: ' . ($audioRes['error'] ?? '-'));
                 }
             }
 
@@ -398,6 +419,39 @@ class WhatsAppAgentService
         if (! ($res['ok'] ?? false)) {
             log_message('warning', 'WhatsAppAgentService gagal kirim balasan ke tenant ' . $tenantId . ': ' . ($res['error'] ?? '-'));
         }
+    }
+
+    /**
+     * Validasi foto masuk: hanya JPEG/PNG/WebP, maks ~8 MB base64.
+     *
+     * @param array<string, mixed>|null $image
+     * @return array{base64: string, mime_type: string}|null
+     */
+    private static function validImage(?array $image): ?array
+    {
+        if (! is_array($image) || empty($image['base64']) || ! is_string($image['base64'])) {
+            return null;
+        }
+        $mime = trim(explode(';', (string) ($image['mime_type'] ?? ''))[0]);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return null;
+        }
+        if (strlen($image['base64']) > 11_000_000) {
+            return null;
+        }
+
+        return ['base64' => $image['base64'], 'mime_type' => $mime];
+    }
+
+    /** Teks bersih untuk diucapkan: tanpa markdown, URL, dan kode konfirmasi. */
+    private static function speechText(string $text): string
+    {
+        $plain = preg_replace('/https?:\/\/\S+/u', '', $text) ?? $text;
+        $plain = str_replace(['*', '_', '`', '#'], '', $plain);
+        $plain = preg_replace('/^\s*[-•]\s*/m', '', $plain) ?? $plain;
+        $plain = preg_replace('/\s+/u', ' ', trim($plain)) ?? '';
+
+        return mb_substr($plain, 0, 500);
     }
 
     private function synthesizeIndonesianMp3(string $text): ?string
