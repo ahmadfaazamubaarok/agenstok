@@ -1,6 +1,6 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-24 | Commit: `30e1f8e` + Gemini per tenant
+> Last updated: 2026-12-24 | Commit: `175a488` + Hybrid Gemini key, UI Agen AI/Sidebar/Dashboard, WA agentic auto-reply & voice note
 
 ## Ringkasan
 Agenstok (sebelumnya Stokpedia / STOQ) adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
@@ -40,6 +40,7 @@ docker compose exec app php vendor/bin/phpunit
   1. `cd /var/www/agenstok.my.id && git pull`
   2. `php spark migrate` (+ `php spark db:seed ArticleSeeder` untuk konten dokumentasi awal).
   3. Pastikan `public/uploads/articles/` writable oleh user web server, dan aktifkan ekstensi PHP `gd` (dengan dukungan WebP) bila ingin kompresi gambar artikel otomatis.
+  4. `wa-gateway` berjalan sebagai container Docker standalone **`agenstok-wa`** (Snap Docker, port `127.0.0.1:3001->3001/tcp`, volume `agenstok_wa_sessions:/data/sessions`, env `WEBHOOK_URL` & `GATEWAY_TOKEN`). Build ulang memakai `tar -C /var/www/agenstok.my.id/wa-gateway -cf - . | docker build -t agenstok-wa -`.
 
 ## Struktur folder
 - `app/` - Kode aplikasi CodeIgniter 4 (Controllers, Models, Filters, Libraries/Services, Views, Config, Language, Database/Migrations)
@@ -125,6 +126,9 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-24 - **WhatsApp Agen Agentic + Voice Note (Masuk & Keluar)**: tambah migrasi `2026-12-24-000027_CreateUserWhatsappLinks` (`user_whatsapp_links`), `WhatsAppAgentService` (linking OTP sekali pakai `HUBUNGKAN <6-digit>`, routing user terverifikasi `users.is_active=1` ke `GeminiAgentService::forTenant` sesuai role & gudang, konfirmasi aksi `YA`/`BATAL <4-digit>` via `AiActionService`, dedupe/rate-limit/ignore `fromMe`, toggle `wa_agent_enabled`), `WebhookController::whatsapp()` prioritas user internal sebelum supplier, UI linking di `_whatsapp_connect.php`. Tambah dukungan voice note di `wa-gateway/server.mjs` (`downloadMediaMessage` + endpoint `/sessions/:key/send-audio`), `GeminiAgentService::transcribeAudio()`, dan balasan audio MP3 TTS Bahasa Indonesia (`ptt=false` agar bisa diputar di WhatsApp).
+- 2026-12-24 - **Redesign UI Agen AI, Sidebar, Dashboard & Pesanan**: hapus tombol `Asisten AI Beta` dari sidebar agar konsisten; kunci header/footer sidebar dan scroll hanya di `.app-nav` tanpa scrollbar; tampilan 3D full viewport di belakang sidebar & panel chat floating (skala zoom dipertahankan); dock tab **Persetujuan · Aktivitas · Setting** (label `Otonomi` → `Setting`) di tengah bawah membuka slide-up sheet; tombol `+ Sesi`/`Riwayat` chat jadi ikon saja; bubble chat AI & suasana malam 3D + lampu tersinkron ke mode gelap (`data-theme`); klik baris tabel penuh di `/purchase-orders`; hapus kartu Panduan Mulai di dashboard dan pindah widget Usulan Agen ke atas 10 Transaksi Terbaru.
+- 2026-12-24 - **Hybrid API Key Gemini (Platform atau Sendiri)**: tambah `gemini_key_mode` (`platform` default / `own`) di `AgentSettingsService`, kembalikan pembacaan `GEMINI_API_KEY` platform ke `Config\AiAgent::$platformApiKey`, tambah `GeminiAgentService::hasPlatformKey()/keySourceForTenant()/isAvailableForTenant()`, dan UI pemilih sumber kunci di tab Setting (`#gemini`).
 - 2026-12-24 - Owner memasang/menghapus API key di Agen AI → Otonomi (POST /agent/settings/gemini). Migrasi 000026 tenant_gemini_keys, TenantGeminiKey, GeminiAgentService::forTenant untuk chat, rencana, rapat dan WhatsApp. Biaya Gemini opsional per bisnis. Jalankan php spark key:generate hanya jika encryption.key kosong.
 - 2026-12-19 - **Catat migrasi deploy ke VPS**: perbarui status produksi, catatan deploy (migrasi, seeder artikel, izin `public/uploads/articles/`, ekstensi `gd`), dan ganti keputusan Hostinger Shared Hosting menjadi VPS di `PROJECT.md`.
 - 2026-12-19 - **Manajemen Artikel & Dokumentasi Publik (`/docs`)**: tambah migrasi `2026-12-19-000024_CreateArticlesTables` (`article_categories`, `articles`), `ArticleSeeder` (4 kategori + 4 panduan awal), `ArticleCategoryModel`, `ArticleModel`, `ArticleImageService` (upload gambar ke `public/uploads/articles/YYYY/MM/` dengan `.htaccess` anti-PHP, auto-optimasi WebP maks 1600px bila GD tersedia, tolak `data:image/*;base64` agar DB tetap ringan), `ArticleRenderer` (Markdown → HTML aman + auto TOC & estimasi waktu baca), `ArticleService`, `Admin\ArticleController` (`/admin/articles`, `/admin/article-categories`), `DocsController` (`/docs`, `/docs/category/{slug}`, `/docs/{slug}` layout 3 kolom + scroll-spy TOC), `public/assets/css/docs.css`, menu sidebar Super Admin, dan integrasi 3 artikel terbit di `#blog` landing page.
