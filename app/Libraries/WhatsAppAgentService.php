@@ -95,6 +95,7 @@ class WhatsAppAgentService
      * Mengembalikan handled=false jika pengirim bukan user internal terverifikasi
      * (agar webhook bisa meneruskannya ke alur supplier).
      *
+     * @param array<string, mixed>|null $audio Data voice note opsional {base64, mime_type, seconds}
      * @return array{handled: bool, replied?: bool, reason?: string}
      */
     public function handleIncoming(
@@ -102,15 +103,17 @@ class WhatsAppAgentService
         string $fromPhone,
         string $text,
         ?string $waMessageId = null,
-        bool $fromMe = false
+        bool $fromMe = false,
+        ?array $audio = null
     ): array {
         if ($fromMe) {
             return ['handled' => true, 'replied' => false, 'reason' => 'from_me'];
         }
 
-        $phone = SupplierService::normalizePhone($fromPhone);
-        $text  = trim(str_replace("\r\n", "\n", $text));
-        if ($phone === null || $text === '') {
+        $phone    = SupplierService::normalizePhone($fromPhone);
+        $text     = trim(str_replace("\r\n", "\n", $text));
+        $hasAudio = is_array($audio) && ! empty($audio['base64']) && is_string($audio['base64']);
+        if ($phone === null || ($text === '' && ! $hasAudio)) {
             return ['handled' => false];
         }
 
@@ -124,7 +127,7 @@ class WhatsAppAgentService
         }
 
         // 1. Cek perintah verifikasi linking OTP: "HUBUNGKAN 123456"
-        if (preg_match('/^HUBUNGKAN\s+(\d{6})$/i', $text, $m)) {
+        if ($text !== '' && preg_match('/^HUBUNGKAN\s+(\d{6})$/i', $text, $m)) {
             return $this->verifyLinkCode($tenantId, $phone, $m[1]);
         }
 
@@ -144,6 +147,24 @@ class WhatsAppAgentService
             $this->safeSend($tenantId, $phone, 'Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.');
 
             return ['handled' => true, 'replied' => true, 'reason' => 'rate_limited'];
+        }
+
+        // 2b. Jika pesan berupa voice note, transkripsikan dulu lewat Gemini Audio.
+        if ($text === '' && $hasAudio) {
+            $agentForAudio = GeminiAgentService::forTenant($tenantId);
+            if (! $agentForAudio->isConfigured()) {
+                $this->safeSend($tenantId, $phone, 'Asisten AI belum aktif. Owner dapat mengaktifkannya di Agen AI → Setting.');
+
+                return ['handled' => true, 'replied' => true, 'reason' => 'ai_not_configured'];
+            }
+            $mime        = (string) ($audio['mime_type'] ?? 'audio/ogg');
+            $transcribed = $agentForAudio->transcribeAudio((string) $audio['base64'], $mime);
+            if ($transcribed === null || $transcribed === '') {
+                $this->safeSend($tenantId, $phone, 'Maaf, voice note belum bisa dipahami. Coba rekam ulang lebih jelas atau ketik pesan.');
+
+                return ['handled' => true, 'replied' => true, 'reason' => 'audio_transcribe_failed'];
+            }
+            $text = $transcribed;
         }
 
         // 3. Cek konfirmasi / pembatalan draft aksi: "YA 1234" atau "BATAL 1234"

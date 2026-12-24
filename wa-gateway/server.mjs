@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import pino from 'pino';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const TOKEN = process.env.GATEWAY_TOKEN || '';
@@ -82,9 +82,15 @@ function textOf(message) {
         || '';
 }
 
-// ----------------------------------------------------------------------
-// Sesi sungguhan (Baileys)
-// ----------------------------------------------------------------------
+function audioOf(message) {
+    if (!message) return null;
+    return message.audioMessage
+        || message.ephemeralMessage?.message?.audioMessage
+        || null;
+}
+
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+const MAX_AUDIO_SECONDS = 120;
 async function startSession(key) {
     let s = sessions.get(key);
     if (s && ['connecting', 'qr', 'connected'].includes(s.state)) return s;
@@ -175,10 +181,29 @@ async function startSession(key) {
             const jid = k.remoteJid || '';
             if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
             const text = textOf(msg.message);
-            if (!text) continue;
+            const audioMsg = !text ? audioOf(msg.message) : null;
+            if (!text && !audioMsg) continue;
             const from = phoneFromJid(k.remoteJidAlt) || phoneFromJid(jid);
             if (!from) continue;
-            await postWebhook({ session: key, from, text, id: k.id, timestamp: Number(msg.messageTimestamp || 0), push_name: msg.pushName || null });
+
+            const payload = { session: key, from, text, id: k.id, timestamp: Number(msg.messageTimestamp || 0), push_name: msg.pushName || null };
+            if (audioMsg) {
+                const seconds = Number(audioMsg.seconds || 0);
+                if (seconds > MAX_AUDIO_SECONDS) continue;
+                try {
+                    const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+                    if (!buf || buf.length === 0 || buf.length > MAX_AUDIO_BYTES) continue;
+                    payload.audio = {
+                        base64: buf.toString('base64'),
+                        mime_type: String(audioMsg.mimetype || 'audio/ogg').split(';')[0].trim() || 'audio/ogg',
+                        seconds
+                    };
+                } catch (e) {
+                    logger.warn({ err: e.message }, 'gagal mengunduh voice note');
+                    continue;
+                }
+            }
+            await postWebhook(payload);
         }
     });
 

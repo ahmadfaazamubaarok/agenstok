@@ -93,6 +93,58 @@ class GeminiAgentService
     }
 
     /**
+     * Transkripsikan voice note / audio pendek menjadi teks menggunakan Gemini Audio.
+     */
+    public function transcribeAudio(string $base64Data, string $mimeType = 'audio/ogg'): ?string
+    {
+        if (! $this->isConfigured() || trim($base64Data) === '') {
+            return null;
+        }
+
+        $cleanMime = trim(explode(';', $mimeType)[0]) ?: 'audio/ogg';
+        $payload   = [
+            'contents' => [
+                [
+                    'role'  => 'user',
+                    'parts' => [
+                        [
+                            'text' => 'Transkripsikan rekaman suara ini ke Bahasa Indonesia secara akurat. Kembalikan hanya teks hasil transkripsi tanpa tanda kutip atau penjelasan tambahan.',
+                        ],
+                        [
+                            'inlineData' => [
+                                'mimeType' => $cleanMime,
+                                'data'     => $base64Data,
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            'generationConfig' => [
+                'temperature' => 0,
+            ],
+        ];
+
+        $response = $this->callGemini($payload);
+        if (! ($response['ok'] ?? false)) {
+            log_message('warning', 'Gemini transcribeAudio gagal: ' . ($response['error'] ?? '-'));
+
+            return null;
+        }
+
+        $parts = $response['data']['candidates'][0]['content']['parts'] ?? [];
+        $out   = [];
+        foreach (is_array($parts) ? $parts : [] as $part) {
+            if (isset($part['text']) && is_string($part['text'])) {
+                $out[] = $part['text'];
+            }
+        }
+
+        $text = trim(implode(' ', $out));
+
+        return $text !== '' ? $text : null;
+    }
+
+    /**
      * Jalankan percakapan agentic dengan Gemini + tool calling read-only.
      *
      * Opsi:
