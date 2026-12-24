@@ -105,8 +105,13 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     const DEFAULT_TARGET = new THREE.Vector3(0.2, 0.2, 0.2);
 
     function defaultCamPos() {
-        const aspect = camera.aspect || 1.6;
-        const factor = Math.min(3.8, Math.max(0.92, 1.75 / aspect));
+        const w = canvas.clientWidth || 1280;
+        const h = canvas.clientHeight || 720;
+        const fullBehindUi = !office.closest('.stoq-agent-3d-workspace.is-fullscreen') && window.innerWidth > 1080;
+        // Pertahankan skala zoom objek seperti saat area 3D diapit sidebar (kiri) & panel chat (kanan).
+        const effectiveW = fullBehindUi ? Math.max(520, w - 640) : w;
+        const aspect = effectiveW / Math.max(1, h);
+        const factor = Math.min(3.8, Math.max(1.22, 1.75 / aspect));
         return DEFAULT_TARGET.clone().add(BASE_CAM_OFFSET.clone().multiplyScalar(factor));
     }
 
