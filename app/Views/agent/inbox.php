@@ -42,6 +42,17 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
 
 <?= view('agent/_tabs', ['active' => $activeTab]) ?>
 
+<div class="stoq-agent-sheet-backdrop" id="stoqAgentSheetBackdrop" hidden></div>
+<div class="stoq-agent-sheet" id="stoqAgentSheet" role="dialog" aria-modal="false" aria-labelledby="stoqAgentSheetTitle" data-sheet-open="false">
+    <div class="stoq-agent-sheet-head">
+        <div class="stoq-agent-sheet-handle" aria-hidden="true"></div>
+        <div class="stoq-agent-sheet-bar">
+            <h2 class="stoq-agent-sheet-title" id="stoqAgentSheetTitle">Persetujuan</h2>
+            <button type="button" class="stoq-modal-close" id="stoqAgentSheetClose" aria-label="Tutup panel">&times;</button>
+        </div>
+    </div>
+    <div class="stoq-agent-sheet-body" id="stoqAgentSheetBody">
+
 <!-- PANEL 1: PERSETUJUAN (INBOX) -->
 <section class="stoq-agent-tab-panel" data-agent-panel="inbox" <?= $activeTab !== 'inbox' ? 'hidden' : '' ?>>
     <?php if ($lastRun !== null): ?>
@@ -287,4 +298,6 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
         </div>
     </form>
 </section>
+    </div>
+</div>
 <?= $this->endSection() ?>

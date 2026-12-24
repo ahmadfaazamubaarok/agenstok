@@ -54,7 +54,7 @@ $statusBadge = static function (string $status): string {
             </thead>
             <tbody>
                 <?php foreach ($orders as $o): ?>
-                    <tr>
+                    <tr class="stoq-clickable-row" data-row-href="/purchase-orders/<?= esc($o['uuid']) ?>">
                         <td>
                             <a href="/purchase-orders/<?= esc($o['uuid']) ?>" class="mono"><?= esc($o['po_no']) ?></a>
                             <?php if ($o['source'] === 'agent'): ?>

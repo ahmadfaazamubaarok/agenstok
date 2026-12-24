@@ -69,7 +69,7 @@ class AgentInboxController extends BaseController
         $titles = [
             'inbox'    => 'Markas Agen AI',
             'activity' => 'Markas Agen AI · Aktivitas',
-            'settings' => 'Markas Agen AI · Otonomi',
+            'settings' => 'Markas Agen AI · Setting',
         ];
 
         $settings = (new AgentSettingsService())->get($tenantId);

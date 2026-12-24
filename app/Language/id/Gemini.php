@@ -2,7 +2,7 @@
 
 return [
     'title' => 'API key Gemini',
-    'disabled' => 'AI belum aktif. Owner dapat memilih kunci platform atau memasang API key Gemini di Agen AI → Otonomi.',
+    'disabled' => 'AI belum aktif. Owner dapat memilih kunci platform atau memasang API key Gemini di Agen AI → Setting.',
     'intro' => 'Untuk mengaktifkan chat dan ringkasan otomatis, pilih API key platform (jika tersedia) atau tambahkan API key Gemini milik bisnis Anda.',
     'setup' => 'Atur API key',
     'docs' => 'Buka dokumentasi',

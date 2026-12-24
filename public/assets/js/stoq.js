@@ -1847,8 +1847,66 @@
     // ===== Markas Agen AI: Tab Terpadu & Kantor Virtual Bergerak =====
     var office = document.getElementById('stoqAgentOffice');
     var tabsNav = document.getElementById('stoqAgentTabs');
+    var sheet = document.getElementById('stoqAgentSheet');
+    var sheetBackdrop = document.getElementById('stoqAgentSheetBackdrop');
+    var sheetTitle = document.getElementById('stoqAgentSheetTitle');
+    var sheetBody = document.getElementById('stoqAgentSheetBody');
+    var sheetClose = document.getElementById('stoqAgentSheetClose');
+    var tabLabels = { inbox: 'Persetujuan', activity: 'Aktivitas', settings: 'Setting' };
+
+    function setActiveTab(target, openSheet) {
+        tabsNav.querySelectorAll('[data-agent-tab]').forEach(function (a) {
+            var active = openSheet && a.getAttribute('data-agent-tab') === target;
+            a.classList.toggle('btn-primary', active);
+            a.classList.toggle('btn-outline', !active);
+            if (active) a.setAttribute('aria-current', 'page');
+            else a.removeAttribute('aria-current');
+        });
+        document.querySelectorAll('.stoq-agent-tab-panel').forEach(function (p) {
+            p.hidden = p.getAttribute('data-agent-panel') !== target;
+        });
+        if (sheet && openSheet) {
+            if (sheetTitle) sheetTitle.textContent = tabLabels[target] || 'Agen AI';
+            sheet.classList.add('is-open');
+            sheet.setAttribute('data-sheet-open', 'true');
+            if (sheetBackdrop) sheetBackdrop.hidden = false;
+            if (sheetBody) sheetBody.scrollTop = 0;
+        }
+    }
+
+    function closeAgentSheet() {
+        if (!sheet) return;
+        sheet.classList.remove('is-open');
+        sheet.setAttribute('data-sheet-open', 'false');
+        if (sheetBackdrop) sheetBackdrop.hidden = true;
+        if (tabsNav) {
+            tabsNav.querySelectorAll('[data-agent-tab]').forEach(function (a) {
+                a.classList.remove('btn-primary');
+                a.classList.add('btn-outline');
+                a.removeAttribute('aria-current');
+            });
+        }
+    }
 
     if (tabsNav) {
+        // Saat baru masuk halaman Agen AI: tutup sheet agar 3D tampil penuh,
+        // kecuali dibuka langsung ke /agent/activity, /agent/settings, atau hash #gemini.
+        var initialPath = window.location.pathname || '';
+        var initialHash = window.location.hash || '';
+        if (initialHash === '#gemini' || initialPath.indexOf('/agent/settings') === 0) {
+            setActiveTab('settings', true);
+            if (initialHash === '#gemini') {
+                setTimeout(function () {
+                    var el = document.getElementById('gemini');
+                    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 120);
+            }
+        } else if (initialPath.indexOf('/agent/activity') === 0) {
+            setActiveTab('activity', true);
+        } else if (sheet) {
+            closeAgentSheet();
+        }
+
         tabsNav.addEventListener('click', function (e) {
             var link = e.target.closest ? e.target.closest('[data-agent-tab]') : null;
             if (!link) return;
@@ -1857,22 +1915,35 @@
             if (!panel) return;
 
             e.preventDefault();
-            tabsNav.querySelectorAll('[data-agent-tab]').forEach(function (a) {
-                var active = a === link;
-                a.classList.toggle('btn-primary', active);
-                a.classList.toggle('btn-outline', !active);
-                if (active) a.setAttribute('aria-current', 'page');
-                else a.removeAttribute('aria-current');
-            });
-            document.querySelectorAll('.stoq-agent-tab-panel').forEach(function (p) {
-                p.hidden = p.getAttribute('data-agent-panel') !== target;
-            });
+            var alreadyOpen = sheet && sheet.classList.contains('is-open') && !panel.hidden;
+            if (alreadyOpen) {
+                closeAgentSheet();
+                return;
+            }
+            setActiveTab(target, true);
             var href = link.getAttribute('href');
             if (href && window.history && window.history.replaceState) {
                 window.history.replaceState(null, '', href);
             }
         });
     }
+
+    if (sheetClose) sheetClose.addEventListener('click', closeAgentSheet);
+    if (sheetBackdrop) sheetBackdrop.addEventListener('click', closeAgentSheet);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && sheet && sheet.classList.contains('is-open')) {
+            closeAgentSheet();
+        }
+    });
+
+    // Baris tabel yang bisa diklik penuh (mis. daftar Pesanan Pembelian).
+    document.addEventListener('click', function (e) {
+        var row = e.target.closest ? e.target.closest('tr[data-row-href]') : null;
+        if (!row) return;
+        if (e.target.closest('a, button, input, select, textarea, label, form')) return;
+        var href = row.getAttribute('data-row-href');
+        if (href) window.location.href = href;
+    });
 
 })();
 

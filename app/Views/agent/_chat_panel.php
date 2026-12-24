@@ -12,8 +12,12 @@ $aiAvailable = $aiAvailable ?? $hasGeminiKey;
         </div>
         <div class="stoq-ai-toolbar" style="border:none;padding:0;background:transparent;">
             <?php if ($aiAvailable): ?>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqAiNewSessionBtn">+ Sesi</button>
-            <button type="button" class="btn btn-outline btn-sm" id="stoqAiHistoryToggleBtn" aria-expanded="false">Riwayat</button>
+            <button type="button" class="btn btn-outline btn-sm stoq-ai-icon-btn" id="stoqAiNewSessionBtn" aria-label="Sesi baru" title="Sesi baru">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm stoq-ai-icon-btn" id="stoqAiHistoryToggleBtn" aria-expanded="false" aria-label="Riwayat chat" title="Riwayat chat">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z"/></svg>
+            </button>
             <?php endif; ?>
             <button type="button" class="stoq-ai-popup-close" id="stoqAiPopupClose" aria-label="Tutup chat">&times;</button>
         </div>
