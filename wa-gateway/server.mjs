@@ -98,6 +98,8 @@ async function startSession(key) {
     s = s || { key, state: 'disconnected', qr: null, me: null, error: null, qrRounds: 0, stopped: false, sock: null };
     s.stopped = false;
     s.error = null;
+    s.qrRounds = 0;
+    s.qr = null;
     s.state = 'connecting';
     sessions.set(key, s);
 
@@ -243,6 +245,8 @@ async function logoutSession(key) {
         s.state = 'disconnected';
         s.me = null;
         s.qr = null;
+        s.qrRounds = 0;
+        s.error = null;
         s.sock = null;
     }
     await fs.rm(path.join(DATA_DIR, key), { recursive: true, force: true });
