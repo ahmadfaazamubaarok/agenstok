@@ -326,6 +326,38 @@ async function sendAudio(key, to, base64, mimetype, ptt) {
     }
 }
 
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+
+// Kirim gambar (caption opsional) atau dokumen (nama file wajib) sebagai base64.
+async function sendMedia(key, to, base64, mimetype, kind, caption, fileName) {
+    const s = sessions.get(key);
+    if (!s || s.state !== 'connected') return { ok: false, error: 'WhatsApp agen belum tersambung.' };
+    const digits = String(to || '').replace(/\D+/g, '');
+    if (digits.length < 9) return { ok: false, error: 'Nomor tujuan tidak valid.' };
+    if (!base64 || typeof base64 !== 'string') return { ok: false, error: 'Data berkas kosong.' };
+    const mime = String(mimetype || '').split(';')[0].trim();
+    if (kind === 'image' && !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+        return { ok: false, error: 'Format gambar harus JPEG, PNG, atau WebP.' };
+    }
+    if (MOCK) return { ok: true, id: 'MOCKMEDIA-' + crypto.randomUUID() };
+
+    const buf = Buffer.from(base64, 'base64');
+    if (!buf.length || buf.length > MAX_MEDIA_BYTES) return { ok: false, error: 'Ukuran berkas tidak valid (maks 16 MB).' };
+
+    const jid = digits + '@s.whatsapp.net';
+    try {
+        const [exists] = await s.sock.onWhatsApp(jid);
+        if (!exists || !exists.exists) return { ok: false, error: 'Nomor ' + digits + ' tidak terdaftar di WhatsApp.' };
+        const content = kind === 'image'
+            ? { image: buf, mimetype: mime, caption: caption ? String(caption).slice(0, 1024) : undefined }
+            : { document: buf, mimetype: mime || 'application/octet-stream', fileName: String(fileName || 'berkas').slice(0, 200), caption: caption ? String(caption).slice(0, 1024) : undefined };
+        const sent = await s.sock.sendMessage(exists.jid || jid, content);
+        return { ok: true, id: sent?.key?.id || null };
+    } catch (e) {
+        return { ok: false, error: e.message || 'Pengiriman berkas gagal.' };
+    }
+}
+
 async function readJson(req, maxBytes = 64 * 1024) {
     const chunks = [];
     let size = 0;
@@ -374,6 +406,12 @@ const server = http.createServer(async (req, res) => {
         if (action === 'send-audio') {
             const body = await readJson(req, 8 * 1024 * 1024);
             const r = await sendAudio(key, body.to, body.base64, body.mimetype, body.ptt !== false);
+            return send(res, r.ok ? 200 : 422, r);
+        }
+        if (action === 'send-image' || action === 'send-document') {
+            const body = await readJson(req, 24 * 1024 * 1024);
+            const r = await sendMedia(key, body.to, body.base64, body.mimetype,
+                action === 'send-image' ? 'image' : 'document', body.caption, body.file_name);
             return send(res, r.ok ? 200 : 422, r);
         }
         if (MOCK && action === 'mock-scan') {

@@ -126,6 +126,54 @@ class WhatsAppGateway
         return ['ok' => true, 'id' => (string) ($res['id'] ?? '')];
     }
 
+    /**
+     * Kirim gambar (JPEG/PNG/WebP base64, caption opsional) melalui gateway.
+     *
+     * @return array{ok: bool, id?: string, error?: string}
+     */
+    public function sendImage(int $tenantId, string $phone, string $base64, string $mimeType = 'image/jpeg', string $caption = ''): array
+    {
+        return $this->sendMedia($tenantId, $phone, 'send-image', $base64, $mimeType, $caption, '');
+    }
+
+    /**
+     * Kirim dokumen (mis. PDF kartu stok) melalui gateway.
+     *
+     * @return array{ok: bool, id?: string, error?: string}
+     */
+    public function sendDocument(int $tenantId, string $phone, string $base64, string $fileName, string $mimeType = 'application/pdf', string $caption = ''): array
+    {
+        return $this->sendMedia($tenantId, $phone, 'send-document', $base64, $mimeType, $caption, $fileName);
+    }
+
+    /**
+     * @return array{ok: bool, id?: string, error?: string}
+     */
+    private function sendMedia(int $tenantId, string $phone, string $action, string $base64, string $mimeType, string $caption, string $fileName): array
+    {
+        if (! $this->isConfigured()) {
+            return ['ok' => false, 'error' => 'Gateway WhatsApp belum dikonfigurasi.'];
+        }
+        if ($base64 === '' || strlen($base64) > 22_000_000) {
+            return ['ok' => false, 'error' => 'Ukuran berkas tidak valid (maks 16 MB).'];
+        }
+        $res = $this->call('POST', '/sessions/' . self::sessionKey($tenantId) . '/' . $action, [
+            'to'        => $phone,
+            'base64'    => $base64,
+            'mimetype'  => $mimeType,
+            'caption'   => $caption,
+            'file_name' => $fileName,
+        ]);
+        if ($res === null) {
+            return ['ok' => false, 'error' => 'Gateway WhatsApp tidak dapat dihubungi.'];
+        }
+        if (! ($res['ok'] ?? false)) {
+            return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Berkas gagal dikirim.')];
+        }
+
+        return ['ok' => true, 'id' => (string) ($res['id'] ?? '')];
+    }
+
     /** Tautan cadangan wa.me dengan teks terisi (dibuka manual oleh pengguna). */
     public static function waLink(string $phone, string $text): string
     {

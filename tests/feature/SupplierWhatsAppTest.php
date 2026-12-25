@@ -291,4 +291,26 @@ final class SupplierWhatsAppTest extends CIUnitTestCase
         $this->assertStringStartsWith('https://wa.me/6281200000001', (string) $res['link']);
         $this->assertSame(1, $this->db->table('supplier_messages')->where('status', 'link')->countAllResults());
     }
+
+    public function testSendImageAndDocumentHitGatewayEndpoints(): void
+    {
+        $calls     = [];
+        $transport = Closure::fromCallable(function (string $method, string $url, ?array $body) use (&$calls): array {
+            $calls[] = [$method, $url, $body];
+
+            return ['status' => 200, 'body' => json_encode(['ok' => true, 'id' => 'WA-MEDIA'])];
+        });
+        $gateway = new WhatsAppGateway('http://gateway.test', 'rahasia', $transport);
+
+        $img = $gateway->sendImage($this->tenantId, '6281200000001', base64_encode('jpeg'), 'image/jpeg', 'Foto produk');
+        $doc = $gateway->sendDocument($this->tenantId, '6281200000001', base64_encode('%PDF'), 'kartu-stok.pdf');
+
+        $this->assertTrue($img['ok']);
+        $this->assertTrue($doc['ok']);
+        $this->assertStringEndsWith('/sessions/t' . $this->tenantId . '/send-image', $calls[0][1]);
+        $this->assertSame('Foto produk', $calls[0][2]['caption']);
+        $this->assertStringEndsWith('/send-document', $calls[1][1]);
+        $this->assertSame('kartu-stok.pdf', $calls[1][2]['file_name']);
+        $this->assertFalse($gateway->sendImage($this->tenantId, '6281200000001', '')['ok']);
+    }
 }
