@@ -15,11 +15,20 @@ class AiToolRegistry
 {
     private PermissionService $permissions;
     private AiActionService $actions;
+    private ?WhatsAppGateway $gateway;
+    private string $whatsappRecipient = '';
 
-    public function __construct(?PermissionService $permissions = null, ?AiActionService $actions = null)
+    public function __construct(?PermissionService $permissions = null, ?AiActionService $actions = null, ?WhatsAppGateway $gateway = null)
     {
         $this->permissions = $permissions ?? new PermissionService();
         $this->actions     = $actions ?? new AiActionService();
+        $this->gateway     = $gateway;
+    }
+
+    /** Nomor WhatsApp peminta saat ini; mengaktifkan tool kirim berkas ke nomor itu saja. */
+    public function setWhatsAppRecipient(string $phone): void
+    {
+        $this->whatsappRecipient = preg_replace('/\D+/', '', $phone) ?? '';
     }
 
     /**
@@ -39,7 +48,23 @@ class AiToolRegistry
             && $settingsSvc->chatToolDenial($tenantId, 'prepare_stock_transaction', ['type' => 'adjustment']) === null;
         $isOwner        = $userRole === UserRole::OWNER;
 
-        $declarations = [
+        $declarations = [];
+        if ($this->whatsappRecipient !== '') {
+            $declarations[] = [
+                'name'        => 'send_whatsapp_file',
+                'description' => 'Buat berkas PDF dari isi laporan dan kirim langsung ke WhatsApp pengguna yang sedang meminta. Gunakan bila pengguna meminta laporan/file/PDF/dokumen. Ambil data dulu dengan tool baca, lalu isi content dengan data asli itu, satu baris per poin. Berkas terkirim ke nomor peminta saja.',
+                'parameters'  => [
+                    'type'       => 'OBJECT',
+                    'properties' => [
+                        'title'   => ['type' => 'STRING', 'description' => 'Judul laporan, mis. Laporan Stok Menipis'],
+                        'content' => ['type' => 'STRING', 'description' => 'Isi laporan teks polos, satu poin per baris, tanpa Markdown'],
+                        'caption' => ['type' => 'STRING', 'description' => 'Keterangan singkat pengantar berkas (opsional)'],
+                    ],
+                    'required' => ['title', 'content'],
+                ],
+            ];
+        }
+        $declarations = array_merge($declarations, [
             [
                 'name'        => 'get_dashboard_summary',
                 'description' => 'Ambil ringkasan KPI dashboard tenant: total produk, gudang, stok menipis, stok habis, dan transaksi terbaru.',
@@ -56,7 +81,7 @@ class AiToolRegistry
                     'properties' => new \stdClass(),
                 ],
             ],
-        ];
+        ]);
 
         if ($canStock) {
             $declarations[] = [
@@ -633,6 +658,7 @@ class AiToolRegistry
             'list_suppliers'                 => $this->execListSuppliers($args, $tenantId, $userRole),
             'get_supplier_messages'          => $this->execSupplierMessages($args, $tenantId, $userRole),
             'prepare_supplier_message'       => $this->execPrepareSupplierMessage($args, $userId, $tenantId, $userRole),
+            'send_whatsapp_file'             => $this->execSendWhatsAppFile($args, $tenantId),
             default                          => ['error' => 'Tool tidak dikenal: ' . $toolName],
         };
     }
@@ -1860,5 +1886,64 @@ class AiToolRegistry
         );
 
         return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * Buat PDF laporan (Dompdf) dan kirim ke WhatsApp peminta.
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execSendWhatsAppFile(array $args, int $tenantId): array
+    {
+        if ($this->whatsappRecipient === '') {
+            return ['error' => 'Pengiriman berkas hanya tersedia lewat WhatsApp.'];
+        }
+        $title   = trim((string) ($args['title'] ?? ''));
+        $content = trim((string) ($args['content'] ?? ''));
+        if ($title === '' || $content === '' || strlen($content) > 20000) {
+            return ['error' => 'Judul dan isi laporan wajib diisi (isi maks 20.000 karakter).'];
+        }
+
+        $lines = array_map(
+            static fn (string $line): string => '<p>' . esc(trim($line)) . '</p>',
+            array_filter(explode("\n", $content), static fn (string $line): bool => trim($line) !== '')
+        );
+        $html = '<html><head><meta charset="utf-8"><style>'
+            . 'body{font-family:DejaVu Sans,sans-serif;font-size:12px;color:#14201a}'
+            . 'h1{font-size:18px;margin:0 0 4px}.meta{color:#5b6b62;font-size:11px;margin-bottom:14px}'
+            . 'p{margin:0 0 6px;line-height:1.5}</style></head><body>'
+            . '<h1>' . esc($title) . '</h1>'
+            . '<div class="meta">Agenstok &middot; ' . date('d-m-Y H:i') . ' WIB</div>'
+            . implode('', $lines)
+            . '</body></html>';
+
+        try {
+            $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false]);
+            $dompdf->loadHtml($html);
+            $dompdf->setPaper('A4');
+            $dompdf->render();
+            $pdf = (string) $dompdf->output();
+        } catch (\Throwable $e) {
+            log_message('error', 'Gagal membuat PDF laporan: ' . $e->getMessage());
+
+            return ['error' => 'PDF gagal dibuat. Coba lagi sebentar lagi.'];
+        }
+
+        $fileName = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($title)) ?? '', '-') . '.pdf';
+        $gateway  = $this->gateway ?? new WhatsAppGateway();
+        $res      = $gateway->sendDocument(
+            $tenantId,
+            $this->whatsappRecipient,
+            base64_encode($pdf),
+            $fileName === '.pdf' ? 'laporan.pdf' : $fileName,
+            'application/pdf',
+            trim((string) ($args['caption'] ?? ''))
+        );
+        if (! ($res['ok'] ?? false)) {
+            return ['error' => (string) ($res['error'] ?? 'Berkas gagal dikirim.')];
+        }
+
+        return ['ok' => true, 'sent' => true, 'file_name' => $fileName, 'message' => 'PDF ' . $title . ' sudah dikirim ke WhatsApp pengguna.'];
     }
 }

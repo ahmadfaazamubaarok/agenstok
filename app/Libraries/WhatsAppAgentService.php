@@ -222,7 +222,7 @@ class WhatsAppAgentService
                 $text,
                 $history,
                 'whatsapp',
-                ['allow_plan' => false, 'image' => $image]
+                ['allow_plan' => false, 'image' => $image, 'whatsapp_phone' => $phone]
             );
 
             if (! ($result['ok'] ?? false)) {
@@ -517,10 +517,32 @@ class WhatsAppAgentService
         return $chunks;
     }
 
+    /**
+     * Pengaman format: ubah Markdown yang lolos dari model ke format WhatsApp.
+     * WhatsApp hanya mengenal *tebal*, _miring_, ~coret~, dan ```mono```.
+     */
     private static function formatForWhatsApp(string $text): string
     {
-        // Ubah Markdown bold (**teks**) ke format tebal WhatsApp (*teks*).
+        // Tabel Markdown: buang baris pemisah, sel jadi dipisah koma.
+        $text = preg_replace('/^\|[\s:|-]+\|$/m', '', $text) ?? $text;
+        $text = preg_replace_callback('/^\|(.+)\|$/m', static function (array $m): string {
+            return implode(', ', array_map('trim', explode('|', $m[1])));
+        }, $text) ?? $text;
+        // Judul pagar jadi tebal WhatsApp (bintang di dalamnya dibuang agar tidak bersarang).
+        $text = preg_replace_callback('/^#{1,6}\s+(.+)$/m', static fn (array $m): string => '*' . str_replace('*', '', $m[1]) . '*', $text) ?? $text;
+        $text = preg_replace('/^\s*(-{3,}|\*{3,}|_{3,})\s*$/m', '', $text) ?? $text;
+        // Tautan dan gambar Markdown jadi teks + URL polos.
+        $text = preg_replace('/!?\[([^\]]+)\]\(([^)]+)\)/', '$1 $2', $text) ?? $text;
+        // Tebal Markdown (**teks** dan __teks__) ke *teks*.
         $text = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $text) ?? $text;
+        $text = preg_replace('/__(.+?)__/s', '*$1*', $text) ?? $text;
+        // Coret Markdown ~~teks~~ ke ~teks~.
+        $text = preg_replace('/~~(.+?)~~/s', '~$1~', $text) ?? $text;
+        // Kutipan blok dan poin bintang jadi poin hubung.
+        $text = preg_replace('/^>\s?/m', '', $text) ?? $text;
+        $text = preg_replace('/^(\s*)[*+]\s+/m', '$1- ', $text) ?? $text;
+        // Rapikan baris kosong berlebih.
+        $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
 
         return trim($text);
     }

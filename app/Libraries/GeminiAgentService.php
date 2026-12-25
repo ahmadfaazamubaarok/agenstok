@@ -229,6 +229,7 @@ class GeminiAgentService
         }
 
         $image = is_array($options['image'] ?? null) ? $options['image'] : null;
+        $this->registry->setWhatsAppRecipient((string) ($options['whatsapp_phone'] ?? ''));
         $allowPlan    = $image === null && (bool) ($options['allow_plan'] ?? true);
         $planContext  = trim((string) ($options['plan_context'] ?? ''));
         $declarations = $this->registry->getDeclarationsForUser($userId, $tenantId, $userRole);
@@ -631,7 +632,9 @@ class GeminiAgentService
             : 'Jawaban ditampilkan di panel asisten web Agenstok: buat ringkas, jelas, dan mudah dibaca.';
 
         if ($channel === 'whatsapp') {
-            $channelNote = 'Jawab singkat seperti rekan kerja di WhatsApp. Konfirmasi lewat kode yang ditambahkan sistem, jangan membuat kode sendiri. Untuk lanjutan nota, gunakan rincian hasil baca terakhir dan klarifikasi pengguna untuk prepare_stock_transaction.';
+            $channelNote = 'Jawab singkat seperti rekan kerja di WhatsApp. Konfirmasi lewat kode yang ditambahkan sistem, jangan membuat kode sendiri. Untuk lanjutan nota, gunakan rincian hasil baca terakhir dan klarifikasi pengguna untuk prepare_stock_transaction. '
+                . 'FORMAT WHATSAPP SAJA, BUKAN MARKDOWN: tebal pakai *teks*, miring pakai _teks_, coret pakai ~teks~, daftar pakai tanda hubung atau nomor, tanpa judul pagar (#), tanpa tabel, tanpa tautan Markdown [teks](url), tanpa **. '
+                . 'Kamu BISA mengirim berkas: bila pengguna meminta laporan/file/PDF/dokumen, ambil datanya dengan tool baca lalu panggil send_whatsapp_file; jangan pernah bilang tidak bisa mengirim PDF atau gambar.';
         }
 
         return <<<PROMPT

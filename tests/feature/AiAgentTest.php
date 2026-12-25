@@ -12,6 +12,10 @@ use App\Libraries\GeminiAgentService;
 use App\Libraries\PermissionService;
 use App\Libraries\TenantContext;
 use App\Libraries\TenantGeminiKey;
+use App\Libraries\WhatsAppAgentService;
+use App\Libraries\WhatsAppGateway;
+use Closure;
+use ReflectionMethod;
 use App\Models\TenantEntityModel;
 use CodeIgniter\HTTP\CURLRequest;
 use CodeIgniter\HTTP\Response;
@@ -604,5 +608,41 @@ final class AiAgentTest extends CIUnitTestCase
         $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
         $minyak = $this->db->table('products')->where('tenant_id', $this->tenantId)->where('name', 'Minyak Goreng')->get()->getRowArray();
         $this->assertNotSame($c['sku'], $minyak['sku']);
+    }
+
+    public function testWhatsAppFormatConversionAndPdfTool(): void
+    {
+        $fmt = new ReflectionMethod(WhatsAppAgentService::class, 'formatForWhatsApp');
+        $fmt->setAccessible(true);
+        $out = $fmt->invoke(null, "## Laporan **Stok**\n| Produk | Sisa |\n|---|---|\n| Kopi | 5 kg |\n- __Gula__ ~~habis~~\n[Detail](https://agenstok.my.id)");
+        $this->assertStringContainsString('*Laporan Stok*', $out);
+        $this->assertStringContainsString('Kopi, 5 kg', $out);
+        $this->assertStringContainsString('- *Gula* ~habis~', $out);
+        $this->assertStringNotContainsString('**', $out);
+        $this->assertStringNotContainsString('##', $out);
+        $this->assertStringNotContainsString('|', $out);
+
+        $calls     = [];
+        $transport = Closure::fromCallable(function (string $method, string $url, ?array $body) use (&$calls): array {
+            $calls[] = [$method, $url, $body];
+
+            return ['status' => 200, 'body' => json_encode(['ok' => true, 'id' => 'WA-PDF'])];
+        });
+        $registry = new AiToolRegistry(null, null, new WhatsAppGateway('http://gateway.test', 'rahasia', $transport));
+        $names    = array_column($registry->getDeclarationsForUser($this->ownerId, $this->tenantId, UserRole::OWNER), 'name');
+        $this->assertNotContains('send_whatsapp_file', $names, 'Tool berkas tidak muncul di luar WhatsApp.');
+
+        $registry->setWhatsAppRecipient('6281200000001');
+        $names = array_column($registry->getDeclarationsForUser($this->ownerId, $this->tenantId, UserRole::OWNER), 'name');
+        $this->assertContains('send_whatsapp_file', $names);
+
+        $res = $registry->execute('send_whatsapp_file', [
+            'title'   => 'Laporan Stok',
+            'content' => "Kopi Arabika: 5 kg\nGula Aren: 20 kg",
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertTrue($res['ok'] ?? false, json_encode($res));
+        $this->assertStringEndsWith('/send-document', $calls[0][1]);
+        $this->assertSame('laporan-stok.pdf', $calls[0][2]['file_name']);
+        $this->assertStringStartsWith('%PDF', (string) base64_decode((string) $calls[0][2]['base64']));
     }
 }
