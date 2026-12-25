@@ -4,7 +4,6 @@
 <div class="page-header">
     <h1 class="page-title"><?= esc($title) ?></h1>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <?= ask_agent_button('Ringkas kondisi stok saat ini di semua gudang yang bisa saya akses: berapa produk aman, menipis, dan habis, lalu sebutkan 3 hal yang paling perlu ditindaklanjuti.', 'Ringkas dengan agen') ?>
         <a href="/reports/stock?<?= esc(http_build_query(['warehouse_id' => $warehouseId, 'status' => $status, 'export' => 'csv'])) ?>" class="btn btn-solid-emerald">Ekspor CSV</a>
     </div>
 </div>

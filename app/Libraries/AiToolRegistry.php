@@ -50,9 +50,26 @@ class AiToolRegistry
 
         $declarations = [];
         if ($this->whatsappRecipient !== '') {
+            if ($canReport) {
+                $declarations[] = [
+                    'name'        => 'send_stock_card_pdf',
+                    'description' => 'WAJIB dipakai bila pengguna meminta kartu stok dalam bentuk PDF/file/dokumen untuk satu produk di satu gudang. Server membuat PDF kartu stok resmi yang sama persis dengan ekspor PDF di web (kepala tenant, meta barang, tabel pergerakan, total) lalu mengirimnya ke WhatsApp peminta. Jangan memakai send_whatsapp_file untuk kartu stok. Cari warehouse_id dan product_id dulu dengan tool baca bila belum tahu.',
+                    'parameters'  => [
+                        'type'       => 'OBJECT',
+                        'properties' => [
+                            'warehouse_id' => ['type' => 'INTEGER', 'description' => 'ID numerik gudang.'],
+                            'product_id'   => ['type' => 'INTEGER', 'description' => 'ID numerik produk.'],
+                            'date_from'    => ['type' => 'STRING', 'description' => 'Tanggal mulai format YYYY-MM-DD (opsional).'],
+                            'date_to'      => ['type' => 'STRING', 'description' => 'Tanggal akhir format YYYY-MM-DD (opsional).'],
+                            'caption'      => ['type' => 'STRING', 'description' => 'Keterangan singkat pengantar berkas (opsional).'],
+                        ],
+                        'required' => ['warehouse_id', 'product_id'],
+                    ],
+                ];
+            }
             $declarations[] = [
                 'name'        => 'send_whatsapp_file',
-                'description' => 'Buat berkas PDF dari isi laporan dan kirim langsung ke WhatsApp pengguna yang sedang meminta. Gunakan bila pengguna meminta laporan/file/PDF/dokumen. Ambil data dulu dengan tool baca, lalu isi content dengan data asli itu, satu baris per poin. Berkas terkirim ke nomor peminta saja.',
+                'description' => 'Buat berkas PDF teks dari isi laporan dan kirim langsung ke WhatsApp pengguna yang sedang meminta. Gunakan bila pengguna meminta laporan/file/PDF/dokumen SELAIN kartu stok; untuk kartu stok wajib memakai send_stock_card_pdf. Ambil data dulu dengan tool baca, lalu isi content dengan data asli itu, satu baris per poin. Berkas terkirim ke nomor peminta saja.',
                 'parameters'  => [
                     'type'       => 'OBJECT',
                     'properties' => [
@@ -659,6 +676,7 @@ class AiToolRegistry
             'get_supplier_messages'          => $this->execSupplierMessages($args, $tenantId, $userRole),
             'prepare_supplier_message'       => $this->execPrepareSupplierMessage($args, $userId, $tenantId, $userRole),
             'send_whatsapp_file'             => $this->execSendWhatsAppFile($args, $tenantId),
+            'send_stock_card_pdf'            => $this->execSendStockCardPdf($args, $userId, $tenantId),
             default                          => ['error' => 'Tool tidak dikenal: ' . $toolName],
         };
     }
@@ -1886,6 +1904,88 @@ class AiToolRegistry
         );
 
         return ['status' => 'pending_confirmation', 'pending_action' => $pending];
+    }
+
+    /**
+     * Buat PDF kartu stok resmi (template yang sama dengan ekspor web) dan kirim ke WhatsApp peminta.
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function execSendStockCardPdf(array $args, int $userId, int $tenantId): array
+    {
+        if ($this->whatsappRecipient === '') {
+            return ['error' => 'Pengiriman berkas hanya tersedia lewat WhatsApp.'];
+        }
+        if (! $this->permissions->hasPermission($userId, 'report.view', $tenantId)) {
+            return ['error' => 'Akses ditolak: butuh izin report.view'];
+        }
+
+        $wid      = (int) ($args['warehouse_id'] ?? 0);
+        $pid      = (int) ($args['product_id'] ?? 0);
+        $dateFrom = isset($args['date_from']) && $args['date_from'] !== '' ? (string) $args['date_from'] : null;
+        $dateTo   = isset($args['date_to']) && $args['date_to'] !== '' ? (string) $args['date_to'] : null;
+        foreach ([$dateFrom, $dateTo] as $date) {
+            if ($date !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
+                return ['error' => 'Format tanggal harus YYYY-MM-DD.'];
+            }
+        }
+
+        // perPage 0: semua pergerakan, sama seperti ekspor PDF di web.
+        $card = (new ReportService($this->permissions))->stockCard($userId, $wid, $pid, $dateFrom, $dateTo, $tenantId, 1, 0);
+        if ($card['product'] === null || $card['warehouse'] === null) {
+            return ['error' => 'Produk atau gudang tidak ditemukan / tidak dapat diakses.'];
+        }
+
+        $tenantRow  = Database::connect()->table('tenants')->select('name')->where('id', $tenantId)->get()->getRowArray();
+        $tenantName = is_array($tenantRow) && ($tenantRow['name'] ?? '') !== '' ? (string) $tenantRow['name'] : 'Agenstok';
+
+        helper('format');
+        $html = view('reports/stock_card_pdf', [
+            'card'       => $card,
+            'tenantName' => $tenantName,
+            'dateFrom'   => $dateFrom ?? '',
+            'dateTo'     => $dateTo ?? '',
+        ]);
+
+        try {
+            $dompdf = new \Dompdf\Dompdf(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => false]);
+            $dompdf->loadHtml($html);
+            $dompdf->setPaper('A4', 'landscape');
+            $dompdf->render();
+            $pdf = (string) $dompdf->output();
+        } catch (\Throwable $e) {
+            log_message('error', 'Gagal membuat PDF kartu stok: ' . $e->getMessage());
+
+            return ['error' => 'PDF kartu stok gagal dibuat. Coba lagi sebentar lagi.'];
+        }
+
+        $sku      = trim(preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $card['product']['sku']) ?? '', '-');
+        $fileName = 'kartu-stok-' . ($sku !== '' ? $sku : (string) $pid) . '.pdf';
+        $caption  = trim((string) ($args['caption'] ?? ''));
+        if ($caption === '') {
+            $caption = 'Kartu stok ' . $card['product']['name'] . ' di ' . $card['warehouse']['name'] . '.';
+        }
+
+        $gateway = $this->gateway ?? new WhatsAppGateway();
+        $res     = $gateway->sendDocument(
+            $tenantId,
+            $this->whatsappRecipient,
+            base64_encode($pdf),
+            $fileName,
+            'application/pdf',
+            $caption
+        );
+        if (! ($res['ok'] ?? false)) {
+            return ['error' => (string) ($res['error'] ?? 'Berkas gagal dikirim.')];
+        }
+
+        return [
+            'ok'        => true,
+            'sent'      => true,
+            'file_name' => $fileName,
+            'message'   => 'PDF kartu stok ' . $card['product']['name'] . ' sudah dikirim ke WhatsApp pengguna.',
+        ];
     }
 
     /**

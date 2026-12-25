@@ -434,6 +434,8 @@ class GeminiAgentService
         'get_low_stock_report'           => 'Membaca laporan stok menipis',
         'get_movement_summary'           => 'Merangkum pergerakan stok',
         'get_stock_card'                 => 'Membaca kartu stok',
+        'send_stock_card_pdf'            => 'Mengirim PDF kartu stok',
+        'send_whatsapp_file'             => 'Mengirim berkas PDF',
         'list_recent_transactions'       => 'Mengambil transaksi terbaru',
         'list_categories_and_units'      => 'Mengambil daftar kategori dan satuan',
         'prepare_stock_transaction'      => 'Menyiapkan draft transaksi stok',
@@ -634,7 +636,8 @@ class GeminiAgentService
         if ($channel === 'whatsapp') {
             $channelNote = 'Jawab singkat seperti rekan kerja di WhatsApp. Konfirmasi lewat kode yang ditambahkan sistem, jangan membuat kode sendiri. Untuk lanjutan nota, gunakan rincian hasil baca terakhir dan klarifikasi pengguna untuk prepare_stock_transaction. '
                 . 'FORMAT WHATSAPP SAJA, BUKAN MARKDOWN: tebal pakai *teks*, miring pakai _teks_, coret pakai ~teks~, daftar pakai tanda hubung atau nomor, tanpa judul pagar (#), tanpa tabel, tanpa tautan Markdown [teks](url), tanpa **. '
-                . 'Kamu BISA mengirim berkas: bila pengguna meminta laporan/file/PDF/dokumen, ambil datanya dengan tool baca lalu panggil send_whatsapp_file; jangan pernah bilang tidak bisa mengirim PDF atau gambar.';
+                . 'Kamu BISA mengirim berkas: bila pengguna meminta laporan/file/PDF/dokumen, ambil datanya dengan tool baca lalu panggil send_whatsapp_file; jangan pernah bilang tidak bisa mengirim PDF atau gambar. '
+                . 'KHUSUS KARTU STOK: bila pengguna meminta kartu stok dalam bentuk PDF/file/dokumen, WAJIB panggil send_stock_card_pdf dengan warehouse_id dan product_id (cari ID-nya dulu dengan tool baca bila belum tahu), JANGAN memakai send_whatsapp_file untuk kartu stok karena hasilnya polos.';
         }
 
         return <<<PROMPT

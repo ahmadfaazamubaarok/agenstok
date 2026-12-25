@@ -7,7 +7,6 @@
         <div style="color:var(--color-ink-muted);font-size:14px;margin-top:4px;">Kontak pemasok, produk yang dipasok, dan percakapan WhatsApp agen.</div>
     </div>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <?= ask_agent_button('Dari data supplier dan pesanan pembelian, supplier mana yang paling sering dipakai dan pesanan mana yang belum dikonfirmasi supplier?', 'Tanya Agen') ?>
         <button type="button" class="btn btn-primary" data-modal-open="modalCreateSupplier">+ Tambah Supplier</button>
     </div>
 </div>

@@ -82,10 +82,28 @@
             font-weight: bold;
             text-align: center;
         }
-        .sc-table tfoot td {
+        .sc-table tr.total-row td {
             background: #f8fafc;
             font-weight: bold;
         }
+        .sc-table tbody tr { page-break-inside: avoid; }
+        .sc-table td.note { word-wrap: break-word; }
+        .summary-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 6px 0;
+            margin: 0 -6px 14px;
+        }
+        .summary-table td {
+            width: 25%;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 7px 10px;
+            vertical-align: top;
+        }
+        .summary-label { font-size: 9px; color: #475569; }
+        .summary-value { font-size: 14px; font-weight: bold; margin: 2px 0; }
+        .summary-meta { font-size: 9px; color: #475569; }
         .num { text-align: right; }
         .center { text-align: center; }
         .profit { color: #15803d; font-weight: bold; }
@@ -155,6 +173,31 @@ $periodText  = ($dateFrom !== '' || $dateTo !== '')
         </tr>
     </table>
 
+    <table class="summary-table">
+        <tr>
+            <td>
+                <div class="summary-label">Total Pembelian (Masuk)</div>
+                <div class="summary-value"><?= esc(format_idr($card['total_purchase_value'])) ?></div>
+                <div class="summary-meta"><?= esc(format_id_number($card['total_in'], $dec)) ?> <?= esc($unitName) ?> @ <?= esc(format_idr($card['purchase_price'])) ?></div>
+            </td>
+            <td>
+                <div class="summary-label">Total Penjualan (Keluar)</div>
+                <div class="summary-value"><?= esc(format_idr($card['total_sales_value'])) ?></div>
+                <div class="summary-meta"><?= esc(format_id_number($card['total_out'], $dec)) ?> <?= esc($unitName) ?> @ <?= esc(format_idr($card['selling_price'])) ?></div>
+            </td>
+            <td>
+                <div class="summary-label">HPP Barang Keluar</div>
+                <div class="summary-value"><?= esc(format_idr($card['total_cogs_value'])) ?></div>
+                <div class="summary-meta">Modal per unit: <?= esc(format_idr($card['purchase_price'])) ?></div>
+            </td>
+            <td>
+                <div class="summary-label">Otomatis <?= esc($profitLabel) ?></div>
+                <div class="summary-value <?= esc($profitClass) ?>"><?= esc(format_idr($card['total_profit_loss'])) ?></div>
+                <div class="summary-meta">Nilai sisa stok: <?= esc(format_idr($card['closing_stock_value'])) ?></div>
+            </td>
+        </tr>
+    </table>
+
     <table class="sc-table">
         <thead>
             <tr>
@@ -199,13 +242,11 @@ $periodText  = ($dateFrom !== '' || $dateTo !== '')
                         <td class="num <?= esc($rowPlClass) ?>" style="white-space:nowrap;">
                             <?= $rowPl !== 0.0 ? esc(format_id_number($rowPl, 0)) : '—' ?>
                         </td>
-                        <td><?= esc($noteDisplay) ?></td>
+                        <td class="note"><?= esc($noteDisplay) ?></td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>
-        </tbody>
-        <tfoot>
-            <tr>
+            <tr class="total-row">
                 <td colspan="3" class="num">Total Pergerakan</td>
                 <td class="center"><?= esc(format_id_number($card['total_in'], $dec)) ?></td>
                 <td class="center"><?= esc(format_id_number($card['total_out'], $dec)) ?></td>
@@ -215,7 +256,7 @@ $periodText  = ($dateFrom !== '' || $dateTo !== '')
                 <td class="num <?= esc($profitClass) ?>" style="white-space:nowrap;"><?= esc(format_id_number($card['total_profit_loss'], 0)) ?></td>
                 <td><?= esc($profitLabel) ?></td>
             </tr>
-        </tfoot>
+        </tbody>
     </table>
 </body>
 </html>

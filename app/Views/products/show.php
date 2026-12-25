@@ -8,7 +8,6 @@
         <div class="mono" style="color:var(--color-ink-muted);margin-top:4px;">SKU: <?= esc($product['sku']) ?></div>
     </div>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <?= ask_agent_button('Analisis stok produk ' . $product['name'] . ' (SKU ' . $product['sku'] . ') di semua gudang: berapa stoknya sekarang, bagaimana pergerakannya 30 hari terakhir, apakah sering habis, dan apakah perlu restock?') ?>
         <button type="button" class="btn btn-outline" data-modal-open="modalEditProduct"><?= esc(lang('App.edit')) ?></button>
         <?php if ($product['archived_at'] === null): ?>
             <form method="post" action="/products/<?= esc($product['uuid']) ?>/archive" data-confirm="Arsipkan produk ini?">

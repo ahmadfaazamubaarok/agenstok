@@ -19,7 +19,6 @@ $reasons = \App\Enums\AdjustmentReason::labels();
         </div>
     </div>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <?= ask_agent_button('Jelaskan transaksi ' . $tx['transaction_no'] . ' (' . $typeLabel . ' di ' . $tx['warehouse_name'] . '): apa isinya, dampaknya ke stok, dan apakah ada yang janggal dibanding pola transaksi biasanya?') ?>
         <a href="/transactions" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
     </div>
 </div>

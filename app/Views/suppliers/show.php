@@ -10,7 +10,6 @@
         </div>
     </div>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <?= ask_agent_button('Ringkas hubungan dengan supplier ' . $supplier['name'] . ': pesanan terbuka, balasan WhatsApp terakhir, dan apa yang perlu ditindaklanjuti.') ?>
         <a href="/suppliers/<?= esc($supplier['uuid']) ?>/edit" class="btn btn-outline"><?= esc(lang('App.edit')) ?></a>
         <form method="post" action="/suppliers/<?= esc($supplier['uuid']) ?>/<?= $isArchived ? 'restore' : 'archive' ?>" <?= $isArchived ? '' : 'data-confirm="Arsipkan supplier ini? Riwayat pesan tetap tersimpan."' ?>>
             <?= csrf_field() ?>

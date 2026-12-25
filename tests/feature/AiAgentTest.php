@@ -645,4 +645,65 @@ final class AiAgentTest extends CIUnitTestCase
         $this->assertSame('laporan-stok.pdf', $calls[0][2]['file_name']);
         $this->assertStringStartsWith('%PDF', (string) base64_decode((string) $calls[0][2]['base64']));
     }
+
+    public function testWhatsAppStockCardPdfUsesOfficialTemplate(): void
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->table('units')->insert([
+            'tenant_id'     => $this->tenantId,
+            'name'          => 'liter',
+            'allow_decimal' => 1,
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+        $unitId = (int) $this->db->insertID();
+        $this->db->table('products')->insert([
+            'tenant_id'      => $this->tenantId,
+            'sku'            => 'SKU-RICE-MILK-1L',
+            'name'           => 'Susu Beras / Rice Milk 1L',
+            'unit_id'        => $unitId,
+            'purchase_price' => 28000,
+            'selling_price'  => 36000,
+            'created_at'     => $now,
+            'updated_at'     => $now,
+        ]);
+        $productId   = (int) $this->db->insertID();
+        $warehouseId = (int) $this->db->table('warehouses')->where('tenant_id', $this->tenantId)->get()->getRowArray()['id'];
+
+        $calls     = [];
+        $transport = Closure::fromCallable(function (string $method, string $url, ?array $body) use (&$calls): array {
+            $calls[] = [$method, $url, $body];
+
+            return ['status' => 200, 'body' => json_encode(['ok' => true, 'id' => 'WA-KARTU'])];
+        });
+        $registry = new AiToolRegistry(null, null, new WhatsAppGateway('http://gateway.test', 'rahasia', $transport));
+
+        $names = array_column($registry->getDeclarationsForUser($this->ownerId, $this->tenantId, UserRole::OWNER), 'name');
+        $this->assertNotContains('send_stock_card_pdf', $names, 'Tool kartu stok tidak muncul di luar WhatsApp.');
+
+        $registry->setWhatsAppRecipient('6281200000001');
+        $names = array_column($registry->getDeclarationsForUser($this->ownerId, $this->tenantId, UserRole::OWNER), 'name');
+        $this->assertContains('send_stock_card_pdf', $names);
+
+        $res = $registry->execute('send_stock_card_pdf', [
+            'warehouse_id' => $warehouseId,
+            'product_id'   => $productId,
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertTrue($res['ok'] ?? false, json_encode($res));
+        $this->assertSame('kartu-stok-SKU-RICE-MILK-1L.pdf', $res['file_name']);
+        $this->assertStringEndsWith('/send-document', $calls[0][1]);
+        $this->assertSame('kartu-stok-SKU-RICE-MILK-1L.pdf', $calls[0][2]['file_name']);
+        $pdf = (string) base64_decode((string) $calls[0][2]['base64']);
+        $this->assertStringStartsWith('%PDF', $pdf);
+        // A4 landscape: lebar halaman lebih besar dari tinggi.
+        $this->assertMatchesRegularExpression('/MediaBox \[0\.000 0\.000 841\.\d+ 595\.\d+\]/', $pdf);
+
+        // Produk tenant lain / tidak ada harus ditolak, bukan terkirim.
+        $res = $registry->execute('send_stock_card_pdf', [
+            'warehouse_id' => $warehouseId,
+            'product_id'   => 999999,
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+        $this->assertArrayHasKey('error', $res);
+        $this->assertCount(1, $calls);
+    }
 }
