@@ -4,21 +4,25 @@ namespace Tests\Feature;
 
 use App\Enums\TenantStatus;
 use App\Enums\UserRole;
-use App\Libraries\AgentBriefingService;
 use App\Libraries\AgentActivityService;
+use App\Libraries\AgentBriefingService;
 use App\Libraries\AgentImpactService;
 use App\Libraries\AgentProposalService;
 use App\Libraries\AgentSettingsService;
 use App\Libraries\AiActionService;
 use App\Libraries\AiToolRegistry;
+use App\Libraries\GeminiAgentService;
 use App\Libraries\PermissionService;
 use App\Libraries\PurchaseOrderService;
 use App\Libraries\RestockService;
 use App\Libraries\StockService;
 use App\Libraries\TenantContext;
 use App\Models\TenantEntityModel;
+use CodeIgniter\HTTP\CURLRequest;
+use CodeIgniter\HTTP\Response;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use Config\AiAgent;
 use Config\Services;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -212,6 +216,33 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $this->assertArrayHasKey('error', $denied);
     }
 
+    public function testSupplierMessageWaitsUntilRestockDraftIsDecided(): void
+    {
+        $call = static function (string $name, array $args): Response {
+            $resp = new Response(Services::app());
+            $resp->setBody((string) json_encode(['candidates' => [['content' => ['role' => 'model', 'parts' => [['functionCall' => ['name' => $name, 'args' => $args]]]]]]]));
+
+            return $resp;
+        };
+        $done = new Response(Services::app());
+        $done->setBody((string) json_encode(['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => 'Setujui draft dulu.']]]]]]));
+
+        $cfg               = new AiAgent();
+        $cfg->geminiApiKey = 'fake-test-key';
+        $mock              = $this->createMock(CURLRequest::class);
+        $mock->method('request')->willReturnOnConsecutiveCalls(
+            $call('prepare_restock_plan', ['warehouse_id' => $this->warehouseId, 'items' => [['product_id' => $this->products['A'], 'qty' => 42]]]),
+            $call('prepare_supplier_message', ['supplier_id' => 1, 'message' => 'Pesan 42']),
+            $done
+        );
+
+        $res = (new GeminiAgentService($cfg, new AiToolRegistry(), $mock))->chat($this->ownerId, $this->tenantId, UserRole::OWNER, 'Toko', 'Restock lalu kabari supplier');
+
+        $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
+        $this->assertSame(['restock_plan'], array_column($res['pending_actions'], 'action_type'));
+        $this->assertStringContainsString('belum disetujui', $res['steps'][1]['note']);
+    }
+
     public function testApprovedPlanHonoursUserSelectionAndEditedQuantities(): void
     {
         $registry = new AiToolRegistry();
@@ -236,6 +267,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
 
         $this->assertTrue($res['ok'], (string) ($res['error'] ?? ''));
         $this->assertStringContainsString('1 dari 2 produk, 1 jumlah diubah', (string) $res['message']);
+        $this->assertMatchesRegularExpression('/Dipesan: [^,]+ 50 \S+\. Stok/', (string) $res['message']);
 
         // Menyetujui hanya membuat pesanan: stok belum berubah sampai barang diterima.
         $this->assertSame('10.000', $this->stockOf('A'));

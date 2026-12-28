@@ -319,7 +319,7 @@ class AgentPlanService
                 foreach ($step['actions'] as &$action) {
                     if (($action['token'] ?? '') === $token && $action['outcome'] === null) {
                         $action['outcome'] = $outcome;
-                        $action['note']    = self::clean($note, 200);
+                        $action['note']    = self::clean($note, 3000);
                         $found             = true;
                     }
                 }
@@ -377,7 +377,7 @@ class AgentPlanService
                 'outcomes'        => array_values(array_filter(array_map(static fn (array $a): ?array => $a['outcome'] === null ? null : [
                     'title'   => (string) ($a['title'] ?? ''),
                     'outcome' => (string) $a['outcome'],
-                    'note'    => (string) ($a['note'] ?? ''),
+                    'note'    => self::clean((string) ($a['note'] ?? ''), 200),
                 ], $step['actions']))),
             ];
         }
@@ -442,11 +442,11 @@ class AgentPlanService
             if ($i >= $index || $s['status'] === 'skipped') {
                 continue;
             }
-            $outcomes = array_values(array_filter(array_map(static fn (array $a): ?string => $a['outcome'] === null ? null : ($a['title'] ?? 'draft') . ' → ' . $a['outcome'], $s['actions'])));
+            $outcomes = array_values(array_filter(array_map(static fn (array $a): ?string => $a['outcome'] === null ? null : ($a['title'] ?? 'draft') . ' → ' . $a['outcome'] . (($a['note'] ?? '') !== '' ? ' (' . $a['note'] . ')' : ''), $s['actions'])));
             $prior[]  = 'Hasil langkah ' . ($i + 1) . ': ' . self::clean((string) $s['result'], 700) . ($outcomes !== [] ? ' [Keputusan draft: ' . implode('; ', $outcomes) . ']' : '');
         }
         if ($prior !== []) {
-            $lines[] = 'Hasil langkah sebelumnya (pakai data ini, jangan ulangi pengecekan yang sama bila tidak perlu):';
+            $lines[] = 'Hasil langkah sebelumnya (pakai data ini, jangan ulangi pengecekan yang sama bila tidak perlu; bila angka di "Keputusan draft" berbeda dari ringkasan langkah, pakai angka Keputusan draft karena pengguna boleh mengubahnya):';
             array_push($lines, ...$prior);
         }
 

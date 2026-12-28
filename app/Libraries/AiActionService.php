@@ -396,9 +396,13 @@ class AiActionService
             return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Gagal membuat pesanan.')];
         }
 
+        // Jumlah final ikut di pesan: langkah rencana berikutnya (mis. pesan ke supplier) membacanya dari sini.
+        $drafts = array_column($payload['items'], null, 'product_id');
+        $final  = implode(', ', array_map(static fn (array $i): string => $drafts[$i['product_id']]['name'] . ' ' . str_replace('.', ',', (string) $i['qty']) . ' ' . $drafts[$i['product_id']]['unit_name'], $applied['items']));
+
         return [
             'ok'      => true,
-            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . ', estimasi Rp ' . number_format((float) $res['total'], 0, ',', '.') . '). Stok bertambah saat barang diterima di gudang.'
+            'message' => 'Pesanan ' . $res['po_no'] . ' dibuat (' . $applied['detail'] . ', estimasi Rp ' . number_format((float) $res['total'], 0, ',', '.') . '). Dipesan: ' . $final . '. Stok bertambah saat barang diterima di gudang.'
                 . (count($res['orders'] ?? []) > 1 ? ' Pesanan dipecah per supplier.' : '')
                 . ' Kirim pesanan ke supplier lewat WhatsApp dari halaman pesanan.',
             'data'    => $res,

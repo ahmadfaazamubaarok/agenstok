@@ -270,6 +270,25 @@ final class AgentPlanTest extends CIUnitTestCase
         $this->assertContains('plan.completed', $types);
     }
 
+    public function testNextStepReceivesQuantitiesTheUserApproved(): void
+    {
+        $svc  = new AgentPlanService();
+        $plan = $svc->approve($this->threeStepPlan(), [])['plan'];
+        $res  = $svc->runNextStep($plan, $this->agentWith([
+            $this->geminiResponse([['functionCall' => ['name' => 'prepare_create_category', 'args' => ['name' => 'Kopi']]]]),
+            $this->geminiResponse([['text' => 'Draft 36,13 kg siap.']]),
+        ]), UserRole::OWNER, 'Toko Rencana');
+        $token = (string) $res['plan']['steps'][0]['pending_actions'][0]['token'];
+        // Catatan lebih dari 200 karakter: jumlah final di ujungnya tidak boleh terpotong.
+        $svc->onActionResolved($this->tenantId, $this->ownerId, $token, 'confirmed', str_repeat('x', 250) . ' Arabika 40 kg');
+
+        $bodies = [];
+        $plan   = $svc->findByUuid($this->tenantId, $this->ownerId, $plan['uuid']);
+        $svc->runNextStep($plan, $this->agentWith([$this->geminiResponse([['text' => 'Selesai.']])], $bodies), UserRole::OWNER, 'Toko Rencana');
+
+        $this->assertStringContainsString('Arabika 40 kg', $bodies[0]);
+    }
+
     public function testCancelledDraftSkipsStepAndFailedStepCanBeRetried(): void
     {
         $svc  = new AgentPlanService();

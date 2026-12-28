@@ -392,6 +392,9 @@ class GeminiAgentService
                             ];
                         }
                         $toolResult = ['error' => $proposal['error']];
+                    } elseif ($name === 'prepare_supplier_message' && in_array('restock_plan', array_column($pendingActions, 'action_type'), true)) {
+                        // Jumlah di draft pesanan masih bisa diubah pengguna, jadi pesan ke supplier menunggu keputusannya.
+                        $toolResult = ['error' => 'Draft pesanan belum disetujui. Minta pengguna memutuskan draft pesanan dulu, lalu siapkan pesan supplier memakai jumlah yang disetujui.'];
                     } else {
                         $toolResult = $this->registry->execute($name, $args, $userId, $tenantId, $userRole);
                     }
@@ -624,7 +627,7 @@ class GeminiAgentService
     private function buildSystemInstruction(string $tenantName, string $userRole, string $channel, bool $allowPlan = false, string $planContext = ''): string
     {
         $planRule = $allowPlan
-            ? '7. RENCANA DULU untuk permintaan besar: bila permintaan butuh 3 langkah atau lebih yang berbeda (mis. menyiapkan stok cabang untuk periode tertentu, membandingkan beberapa gudang lalu bertindak, merapikan stok yang tidak laku, evaluasi lalu restock), JANGAN langsung mengerjakannya. Panggil `propose_plan` SATU KALI dengan 3-6 langkah konkret, tanpa memanggil tool lain lebih dulu. Pertanyaan sederhana (satu pengecekan, satu jawaban, atau satu draft) langsung kerjakan tanpa rencana.'
+            ? '7. RENCANA DULU untuk permintaan besar: bila permintaan butuh 3 langkah atau lebih yang berbeda (mis. menyiapkan stok cabang untuk periode tertentu, membandingkan beberapa gudang lalu bertindak, merapikan stok yang tidak laku, evaluasi lalu restock, restock lalu menghubungi supplier), JANGAN langsung mengerjakannya. Panggil `propose_plan` SATU KALI dengan 3-6 langkah konkret, tanpa memanggil tool lain lebih dulu. Pertanyaan sederhana (satu pengecekan, satu jawaban, atau satu draft) langsung kerjakan tanpa rencana.'
             : '';
         $contextBlock = $planContext !== '' ? "\n\n" . $planContext : '';
 
