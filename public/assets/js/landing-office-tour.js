@@ -241,12 +241,12 @@ import { buildStaff } from './office/staff.js';
             setCaption(stepFromProgress(currentP));
             applyCamera(currentP);
 
-            if (team && typeof team.update === 'function') {
-                team.update(dt, now);
-            }
-            if (wh && typeof wh.update === 'function') {
-                wh.update(dt, now);
-            }
+            const t = now * 0.001;
+            if (team) team.tick(t, dt, () => {}); // label nama tidak ditampilkan di tur ini
+            Object.entries(room.deskScreens).forEach(([role, sc]) => sc.update(t, !!(team && team.staff[role] && team.staff[role].atDesk)));
+            if (wh.logisticsScreen) wh.logisticsScreen.update(t, !!(team && team.staff.logistics && team.staff.logistics.atDesk));
+            wh.tick(t, now, dt);
+            room.tick(t, now);
             renderer.render(scene, camera);
         }
 
