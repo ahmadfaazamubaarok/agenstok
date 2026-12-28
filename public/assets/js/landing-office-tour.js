@@ -64,7 +64,7 @@ import { buildStaff } from './office/staff.js';
         });
     });
 
-    async function initScene() {
+    function initScene() {
         if (started) return;
         started = true;
 
@@ -136,11 +136,8 @@ import { buildStaff } from './office/staff.js';
 
         const homes = Object.assign({}, room.homes, { logistics: { x: 4.1, z: 5.92, rot: Math.PI } });
         let team = null;
-        try {
-            team = await buildStaff(ctx, homes);
-        } catch {
-            // Jika gagal memuat model karakter, panggung kantor & gudang tetap tampil.
-        }
+        // Karakter (±1 MB) menyusul; kantor & gudang langsung tampil tanpa menunggunya.
+        buildStaff(ctx, homes).then((t) => { team = t; }).catch(() => {});
 
         if (loadingEl) loadingEl.hidden = true;
 
@@ -258,7 +255,16 @@ import { buildStaff } from './office/staff.js';
         requestAnimationFrame(tick);
     }
 
-    // Lazy init agar loading awal landing page tetap cepat
+    // Siapkan kantor begitu halaman selesai dimuat, sebelum pengunjung sampai ke bagian ini.
+    // Mode hemat data tetap menunggu sampai bagiannya didekati.
+    if (!(navigator.connection && navigator.connection.saveData)) {
+        const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+        const warmUp = () => idle(initScene, { timeout: 1500 });
+        if (document.readyState === 'complete') warmUp();
+        else window.addEventListener('load', warmUp, { once: true });
+    }
+
+    // Pengunjung yang scroll lebih cepat dari itu: mulai saat bagiannya didekati.
     if ('IntersectionObserver' in window) {
         const lazyObs = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting)) {

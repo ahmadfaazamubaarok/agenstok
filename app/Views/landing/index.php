@@ -989,6 +989,17 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
 }
 ?>
 <script type="importmap"><?= json_encode(['imports' => $officeImports], JSON_UNESCAPED_SLASHES) ?></script>
+<?php // Harus setelah importmap. Semua modul diunduh bersamaan, tidak berantai. ?>
+<?php foreach ([
+    $officeImports['three'],
+    '/assets/vendor/three/addons/environments/RoomEnvironment.js',
+    '/assets/vendor/three/addons/loaders/GLTFLoader.js',
+    '/assets/vendor/three/addons/utils/BufferGeometryUtils.js',
+    '/assets/vendor/three/addons/utils/SkeletonUtils.js',
+    ...array_map(static fn (string $m): string => $officeImports['/assets/js/office/' . $m . '.js'], ['util', 'nav', 'room', 'screens', 'warehouse', 'staff']),
+] as $moduleUrl): ?>
+<link rel="modulepreload" href="<?= esc($moduleUrl, 'attr') ?>">
+<?php endforeach; ?>
 <script type="module" src="/assets/js/landing-office-tour.js?v=<?= @filemtime(FCPATH . 'assets/js/landing-office-tour.js') ?: '1' ?>"></script>
 
 </body>
