@@ -452,7 +452,7 @@ class AgentPlanService
 
         $lines[] = 'Sekarang kerjakan HANYA langkah ' . ($index + 1) . ' dari ' . $total . '. Jangan mengerjakan langkah lain.';
         $lines[] = 'Bila langkah ini mengubah data, siapkan draft lewat tool prepare_* (pengguna akan menyetujuinya). Bila tidak ada yang perlu diubah, katakan itu.';
-        $lines[] = 'Akhiri dengan ringkasan hasil langkah ini dalam 1–4 kalimat berisi angka penting.';
+        $lines[] = 'Akhiri dengan ringkasan hasil langkah ini dalam 1–4 kalimat berisi angka penting. Sertakan nama lengkap dan ID produk, gudang, atau supplier yang dipakai langkah berikutnya.';
 
         return implode("\n", $lines);
     }

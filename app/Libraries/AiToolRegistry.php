@@ -324,6 +324,10 @@ class AiToolRegistry
                                         'type'        => 'INTEGER',
                                         'description' => 'ID numerik produk.',
                                     ],
+                                    'product_name' => [
+                                        'type'        => 'STRING',
+                                        'description' => 'Nama lengkap atau SKU produk, persis seperti hasil tool baca. Dicocokkan dengan product_id.',
+                                    ],
                                     'qty' => [
                                         'type'        => 'NUMBER',
                                         'description' => 'Jumlah barang (untuk in/out > 0; untuk adjustment adalah jumlah stok fisik akhir >= 0).',
@@ -333,7 +337,7 @@ class AiToolRegistry
                                         'description' => 'Harga jual satuan opsional khusus tipe out.',
                                     ],
                                 ],
-                                'required' => ['product_id', 'qty'],
+                                'required' => ['product_id', 'product_name', 'qty'],
                             ],
                         ],
                     ],
@@ -367,6 +371,10 @@ class AiToolRegistry
                                         'type'        => 'INTEGER',
                                         'description' => 'ID numerik produk.',
                                     ],
+                                    'product_name' => [
+                                        'type'        => 'STRING',
+                                        'description' => 'Nama lengkap atau SKU produk, persis seperti hasil tool baca. Dicocokkan dengan product_id.',
+                                    ],
                                     'qty' => [
                                         'type'        => 'NUMBER',
                                         'description' => 'Jumlah yang direkomendasikan untuk dibeli (> 0).',
@@ -376,7 +384,7 @@ class AiToolRegistry
                                         'description' => 'Alasan singkat, mis. "habis dalam 2 hari".',
                                     ],
                                 ],
-                                'required' => ['product_id', 'qty'],
+                                'required' => ['product_id', 'product_name', 'qty'],
                             ],
                         ],
                     ],
@@ -1089,6 +1097,23 @@ class AiToolRegistry
     }
 
     /**
+     * Model bisa menebak product_id yang ternyata milik produk lain, jadi nama atau SKU yang ia sebut harus cocok.
+     *
+     * @param array<string, mixed> $item
+     * @param array<string, mixed> $product
+     */
+    private static function productMismatch(array $item, array $product): ?string
+    {
+        $normal = static fn (mixed $text): string => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', (string) $text)));
+        $given  = $normal($item['product_name'] ?? '');
+        if ($given !== '' && in_array($given, [$normal($product['name']), $normal($product['sku'])], true)) {
+            return null;
+        }
+
+        return 'Produk ID ' . $product['id'] . ' adalah "' . $product['name'] . '" (' . $product['sku'] . '), tidak cocok dengan product_name "' . $given . '". Cari ID dan nama lengkap yang benar memakai tool baca, lalu ulangi. Jangan menebak ID.';
+    }
+
+    /**
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
@@ -1155,6 +1180,9 @@ class AiToolRegistry
             $seen[$pid] = true;
 
             $prod         = $byId[$pid];
+            if (($mismatch = self::productMismatch($it, $prod)) !== null) {
+                return ['error' => $mismatch];
+            }
             $allowDecimal = (int) $prod['allow_decimal'] === 1;
             $qty          = (float) ($it['qty'] ?? 0);
             $qty          = $allowDecimal ? round($qty, 2) : (float) ceil($qty - 1e-9);
@@ -1291,6 +1319,9 @@ class AiToolRegistry
                 return ['error' => 'Produk ID ' . $pid . ' tidak ditemukan atau diarsipkan.'];
             }
             $prod = $byId[$pid];
+            if (($mismatch = self::productMismatch($it, $prod)) !== null) {
+                return ['error' => $mismatch];
+            }
             $qty  = (float) ($it['qty'] ?? 0);
             if ($type === TransactionType::ADJUSTMENT) {
                 if ($qty < 0) {

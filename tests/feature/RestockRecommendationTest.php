@@ -216,6 +216,27 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $this->assertArrayHasKey('error', $denied);
     }
 
+    public function testDraftIsRejectedWhenProductNameDoesNotMatchId(): void
+    {
+        $registry = new AiToolRegistry();
+        $prepare  = fn (string $tool, array $item): array => $registry->execute($tool, [
+            'type'         => 'in',
+            'warehouse_id' => $this->warehouseId,
+            'items'        => [$item + ['product_id' => $this->products['A'], 'qty' => 5]],
+        ], $this->ownerId, $this->tenantId, UserRole::OWNER);
+
+        foreach (['prepare_restock_plan', 'prepare_stock_transaction'] as $tool) {
+            // ID milik produk A, tetapi yang dimaksud agen produk B: tidak boleh jadi draft.
+            $wrong = $prepare($tool, ['product_name' => 'Produk B']);
+            $this->assertStringContainsString('adalah "Produk A"', (string) ($wrong['error'] ?? ''), $tool);
+            $this->assertArrayNotHasKey('pending_action', $wrong);
+            $this->assertArrayHasKey('error', $prepare($tool, []), 'Nama wajib disebut.');
+
+            $this->assertSame('pending_confirmation', $prepare($tool, ['product_name' => ' produk  a '])['status'] ?? '', $tool);
+            $this->assertSame('pending_confirmation', $prepare($tool, ['product_name' => 'PRD-A'])['status'] ?? '', $tool);
+        }
+    }
+
     public function testSupplierMessageWaitsUntilRestockDraftIsDecided(): void
     {
         $call = static function (string $name, array $args): Response {
@@ -231,7 +252,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $cfg->geminiApiKey = 'fake-test-key';
         $mock              = $this->createMock(CURLRequest::class);
         $mock->method('request')->willReturnOnConsecutiveCalls(
-            $call('prepare_restock_plan', ['warehouse_id' => $this->warehouseId, 'items' => [['product_id' => $this->products['A'], 'qty' => 42]]]),
+            $call('prepare_restock_plan', ['warehouse_id' => $this->warehouseId, 'items' => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 42]]]),
             $call('prepare_supplier_message', ['supplier_id' => 1, 'message' => 'Pesan 42']),
             $done
         );
@@ -249,8 +270,8 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $draft    = $registry->execute('prepare_restock_plan', [
             'warehouse_id' => $this->warehouseId,
             'items'        => [
-                ['product_id' => $this->products['A'], 'qty' => 42, 'reason' => 'habis dalam 3 hari'],
-                ['product_id' => $this->products['B'], 'qty' => 15],
+                ['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 42, 'reason' => 'habis dalam 3 hari'],
+                ['product_id' => $this->products['B'], 'product_name' => 'Produk B', 'qty' => 15],
             ],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
 
@@ -395,7 +416,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $makeDraft = function () use ($registry): string {
             $draft = $registry->execute('prepare_restock_plan', [
                 'warehouse_id' => $this->warehouseId,
-                'items'        => [['product_id' => $this->products['A'], 'qty' => 42]],
+                'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 42]],
             ], $this->ownerId, $this->tenantId, UserRole::OWNER);
 
             return (string) $draft['pending_action']['token'];
@@ -515,14 +536,14 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $adjust = $registry->execute('prepare_stock_transaction', [
             'type'         => 'adjustment',
             'warehouse_id' => $this->warehouseId,
-            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+            'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 5]],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $this->assertArrayHasKey('error', $adjust);
 
         $in = $registry->execute('prepare_stock_transaction', [
             'type'         => 'in',
             'warehouse_id' => $this->warehouseId,
-            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+            'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 5]],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $this->assertSame('pending_confirmation', $in['status'] ?? '');
     }
@@ -560,7 +581,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
             'type'         => 'adjustment',
             'warehouse_id' => $this->warehouseId,
             'reason'       => 'asal-asalan',
-            'items'        => [['product_id' => $this->products['A'], 'qty' => 7]],
+            'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 7]],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $this->assertArrayHasKey('error', $invalid);
 
@@ -568,7 +589,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $draft = $registry->execute('prepare_stock_transaction', [
             'type'         => 'adjustment',
             'warehouse_id' => $this->warehouseId,
-            'items'        => [['product_id' => $this->products['A'], 'qty' => 7]],
+            'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 7]],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $this->assertSame('pending_confirmation', $draft['status'] ?? '', (string) ($draft['error'] ?? ''));
         $this->assertContains('Alasan: Stok Opname', $draft['pending_action']['summary_lines']);
@@ -711,7 +732,7 @@ final class RestockRecommendationTest extends CIUnitTestCase
         $draft = (new AiToolRegistry())->execute('prepare_stock_transaction', [
             'type'         => 'in',
             'warehouse_id' => $this->warehouseId,
-            'items'        => [['product_id' => $this->products['A'], 'qty' => 5]],
+            'items'        => [['product_id' => $this->products['A'], 'product_name' => 'Produk A', 'qty' => 5]],
         ], $this->ownerId, $this->tenantId, UserRole::OWNER);
         $token   = (string) $draft['pending_action']['token'];
         $actions = new AiActionService();

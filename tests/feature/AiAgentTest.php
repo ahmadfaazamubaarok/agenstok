@@ -422,7 +422,7 @@ final class AiAgentTest extends CIUnitTestCase
         $call = ['name' => 'prepare_stock_transaction', 'args' => [
             'type'         => 'in',
             'warehouse_id' => $warehouseId,
-            'items'        => [['product_id' => $productId, 'qty' => 15]],
+            'items'        => [['product_id' => $productId, 'product_name' => 'Kopi Arabika', 'qty' => 15]],
         ]];
         $response = static function (array $part): Response {
             $res = new Response(Services::app());
