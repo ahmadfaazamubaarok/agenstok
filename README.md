@@ -6,6 +6,14 @@
 
 **Tim agen AI yang membantu pemilik UMKM mengelola stok, pesanan, dan supplier. Agen yang mengerjakan, pemilik yang memutuskan.**
 
+![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
+![CodeIgniter 4.7](https://img.shields.io/badge/CodeIgniter-4.7-EF4223?logo=codeigniter&logoColor=white)
+![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-function%20calling-8E75B2?logo=googlegemini&logoColor=white)
+![Three.js r170](https://img.shields.io/badge/Three.js-r170-000000?logo=threedotjs&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+[![Lisensi MIT](https://img.shields.io/badge/Lisensi-MIT-C5F04A)](LICENSE)
+
 [Buka aplikasi](https://agenstok.my.id) · [Dokumentasi pengguna](https://agenstok.my.id/docs) · [Akun demo](#akun-demo) · [Cara menjalankan](#cara-menjalankan)
 
 </div>
