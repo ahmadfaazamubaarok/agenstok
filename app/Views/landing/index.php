@@ -402,8 +402,8 @@
                 </div>
                 <div class="device-laptop">
                     <picture>
-                        <source type="image/webp" srcset="/assets/img/landing/showcase-laptop.webp">
-                        <img src="/assets/img/landing/showcase-laptop.png"
+                        <source type="image/webp" srcset="/assets/img/landing/showcase-laptop.webp?v=<?= @filemtime(FCPATH . 'assets/img/landing/showcase-laptop.webp') ?: '1' ?>">
+                        <img src="/assets/img/landing/showcase-laptop.png?v=<?= @filemtime(FCPATH . 'assets/img/landing/showcase-laptop.png') ?: '1' ?>"
                              alt="Halaman Agen AI Agenstok di layar laptop dengan kantor agen 3D dan panel chat."
                              width="1600" height="891" loading="lazy">
                     </picture>
