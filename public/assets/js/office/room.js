@@ -675,7 +675,9 @@ export function buildRoom(ctx) {
         glassMat.emissive.copy(bottom.clone().lerp(top, 0.4));
         glassMat.emissiveIntensity = 0.35 + (1 - night) * 0.45;
         lampMats.forEach((m) => { m.emissiveIntensity = 0.25 + night * 1.6; });
-        roomLights.forEach((l) => { l.intensity = ctx.quality.tier !== 'low' ? night * 7 : 0; });
+        // Lampu yang redup pun tetap dihitung GPU di setiap piksel, jadi lepaskan dari adegan saat siang.
+        const lampsOn = ctx.quality.tier !== 'low' && night > 0.1;
+        roomLights.forEach((l) => { l.intensity = night * 7; l.visible = lampsOn; });
         scene.environmentIntensity = 0.22 + (1 - night) * 0.28;
         // Kualitas rendah tanpa lampu titik: angkat cahaya langit sedikit agar ruangan tidak gelap.
         if (ctx.quality.tier === 'low') hemi.intensity += night * 0.35;

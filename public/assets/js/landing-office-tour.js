@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createKit, mergeStatic } from './office/util.js';
+import { createKit, mergeStatic, throttleShadows, lowerResolution } from './office/util.js';
 import { createNav } from './office/nav.js';
 import { buildRoom, ROOM } from './office/room.js';
 import { buildWarehouse } from './office/warehouse.js';
@@ -85,12 +85,13 @@ import { buildStaff } from './office/staff.js';
             return;
         }
 
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
+        const baseDpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+        renderer.setPixelRatio(baseDpr);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.02;
         renderer.shadowMap.enabled = !isMobile;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
 
         const scene = new THREE.Scene();
         const pmrem = new THREE.PMREMGenerator(renderer);
@@ -220,6 +221,7 @@ import { buildStaff } from './office/staff.js';
         let currentP = targetP;
         let lastTime = performance.now();
         let inView = true;
+        const fps = { frames: 0, since: performance.now() + 2000 }; // 2 detik awal untuk pemanasan
 
         if ('IntersectionObserver' in window) {
             new IntersectionObserver((entries) => {
@@ -230,6 +232,19 @@ import { buildStaff } from './office/staff.js';
         function tick(now) {
             requestAnimationFrame(tick);
             if (!inView) return;
+
+            // Resolusi turun bila di bawah 40 FPS; jeda di luar layar tidak ikut dihitung.
+            if (now - lastTime > 1000) {
+                fps.frames = 0;
+                fps.since = now;
+            } else if (now > fps.since) {
+                fps.frames++;
+                if (now - fps.since > 2000) {
+                    if ((fps.frames * 1000) / (now - fps.since) < 40) lowerResolution(renderer, baseDpr);
+                    fps.frames = 0;
+                    fps.since = now;
+                }
+            }
 
             const dt = Math.min(0.05, (now - lastTime) / 1000);
             lastTime = now;
@@ -247,6 +262,7 @@ import { buildStaff } from './office/staff.js';
             if (wh.logisticsScreen) wh.logisticsScreen.update(t, !!(team && team.staff.logistics && team.staff.logistics.atDesk));
             wh.tick(t, now, dt);
             room.tick(t, now);
+            throttleShadows(renderer);
             renderer.render(scene, camera);
         }
 

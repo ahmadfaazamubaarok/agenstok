@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '/assets/vendor/three/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createKit, wibHour, easeInOut, mergeStatic } from './office/util.js';
+import { createKit, wibHour, easeInOut, mergeStatic, throttleShadows, lowerResolution } from './office/util.js';
 import { createNav } from './office/nav.js';
 import { buildRoom, ROOM, MEET, BOARD_SPOT } from './office/room.js';
 import { buildWarehouse } from './office/warehouse.js';
@@ -93,7 +93,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -970,7 +970,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         el.style.top = ((-projVec.y * 0.5 + 0.5) * wrap.clientHeight).toFixed(1) + 'px';
     }
 
-    // Pemantau FPS: turunkan kualitas bila perangkat kewalahan (hanya mode Otomatis).
+    // Pemantau FPS: turunkan resolusi dulu, lalu kualitas, bila perangkat kewalahan (hanya mode Otomatis).
     function watchFps(now) {
         fps.frames++;
         if (now - fps.since < 3000) return;
@@ -978,7 +978,8 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         fps.frames = 0;
         fps.since = now;
         office.setAttribute('data-fps', String(Math.round(rate)));
-        if (qualityPref !== 'auto' || now < fps.settledAt || rate >= 28) return;
+        if (qualityPref !== 'auto' || now < fps.settledAt || rate >= 40) return;
+        if (lowerResolution(renderer, TIERS[quality.tier].dpr) || rate >= 28) return;
         if (quality.tier === 'high') quality.tier = 'medium';
         else if (quality.tier === 'medium') quality.tier = 'low';
         else return;
@@ -990,6 +991,11 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
     function animate(now) {
         requestAnimationFrame(animate);
         const dt = Math.min(0.05, (now - last) / 1000);
+        // Jeda saat tab tersembunyi bukan tanda perangkat lambat.
+        if (!visible || document.hidden || now - last > 1000) {
+            fps.frames = 0;
+            fps.since = now;
+        }
         last = now;
         if (!visible || document.hidden) return;
         const t = now * 0.001;
@@ -1019,6 +1025,7 @@ import { setupFullscreen, detectTier, gpuName, loadQualityPref, saveQualityPref,
         controls.target.x = Math.max(-12, Math.min(12, controls.target.x));
         controls.target.z = Math.max(-7.5, Math.min(10, controls.target.z));
         controls.target.y = Math.max(0, Math.min(3, controls.target.y));
+        throttleShadows(renderer);
         renderer.render(scene, camera);
         watchFps(now);
     }

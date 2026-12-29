@@ -136,6 +136,21 @@ export function createKit(scene, opts) {
     return { mat, addMesh, box, cyl, rbox, roundedGeo, canvasTexture, contactShadow, rand, markStatic, statics };
 }
 
+/** Hitung ulang bayangan tiap 3 frame saja; panggil sekali per frame sebelum render. */
+export function throttleShadows(renderer) {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = renderer.info.render.frame % 3 === 0;
+}
+
+/** Turunkan resolusi gambar satu tahap, paling rendah 70% dari semula. false bila sudah mentok. */
+export function lowerResolution(renderer, baseDpr) {
+    const now = renderer.getPixelRatio();
+    const next = Math.max(baseDpr * 0.7, now - baseDpr * 0.15);
+    if (now - next < 0.01) return false;
+    renderer.setPixelRatio(next);
+    return true;
+}
+
 /** Jam WIB (UTC+7) sebagai angka desimal, mis. 13.5 = 13.30 WIB. */
 export function wibHour() {
     const d = new Date();

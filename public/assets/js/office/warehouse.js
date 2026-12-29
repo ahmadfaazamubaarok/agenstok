@@ -253,12 +253,6 @@ export function buildWarehouse(ctx) {
         const beaconMat = new THREE.MeshStandardMaterial({ color: beaconColor, emissive: beaconColor, emissiveIntensity: 0.9, transparent: true, opacity: 0.95 });
         cyl(0.09, 0.11, 0.08, 16, mat(0x1f1633), 1.25, 2.66, 0, extras);
         addMesh(new THREE.SphereGeometry(0.11, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), beaconMat, 1.25, 2.7, 0, extras, false);
-        let beaconLight = null;
-        if (outN > 0 && ctx.quality.tier !== 'low') {
-            beaconLight = new THREE.PointLight(0xef4444, 0, 3.2, 2);
-            beaconLight.position.set(1.25, 2.85, 0);
-            g.add(beaconLight);
-        }
 
         const highlight = new THREE.Mesh(
             new THREE.PlaneGeometry(3.4, 1.9),
@@ -297,7 +291,7 @@ export function buildWarehouse(ctx) {
             frontX: rx, frontZ: rz + 1.7,
             count: 0,
             boxesMesh, tapesMesh, jitter,
-            highlight, beaconMat, beaconLight,
+            highlight, beaconMat,
             alert: outN > 0,
             tagEl,
             flashUntil: 0,
@@ -773,7 +767,6 @@ export function buildWarehouse(ctx) {
             r.highlight.material.opacity = active ? 0.3 + Math.sin(t * 8) * 0.14 : 0;
             const pulse = r.alert ? 0.5 + Math.abs(Math.sin(t * 3)) * 1.1 : 0.85;
             r.beaconMat.emissiveIntensity = pulse;
-            if (r.beaconLight) r.beaconLight.intensity = r.alert ? Math.abs(Math.sin(t * 3)) * 2.2 : 0;
         });
         for (let i = flyers.length - 1; i >= 0; i--) {
             const f = flyers[i];
