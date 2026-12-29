@@ -1,103 +1,257 @@
+<div align="center">
+
+<img src="public/assets/icons/icon-192.png" alt="Logo Agenstok" width="88">
+
 # Agenstok
 
-Agenstok adalah aplikasi SaaS manajemen gudang dan inventaris multi-tenant untuk pemilik usaha, dilengkapi agen AI yang proaktif. Agen memantau stok, menyusun usulan restock dan deteksi anomali lewat "rapat pagi", serta membantu lewat chat asisten berbasis Gemini function calling. Semua aksi yang mengubah data tetap melewati persetujuan manusia (human-in-the-loop): agen menyiapkan draft, pengguna yang memutuskan.
+**Tim agen AI yang membantu pemilik UMKM mengelola stok, pesanan, dan supplier. Agen yang mengerjakan, pemilik yang memutuskan.**
 
-Aplikasi berjalan di [agenstok.my.id](https://agenstok.my.id) dan dikembangkan untuk GDGoC IPB Tech League, cabang Software Development, tema "Agentic Era: Human-AI Collaboration in the Digital Economy".
+[Buka aplikasi](https://agenstok.my.id) · [Dokumentasi pengguna](https://agenstok.my.id/docs) · [Akun demo](#akun-demo) · [Cara menjalankan](#cara-menjalankan)
 
-> TODO tim: tambahkan screenshot dashboard dan tautan video demo di sini.
+</div>
+
+![Kantor agen 3D dan panel chat Agenstok](docs/screenshots/kantor-agen.webp)
+
+Agenstok adalah aplikasi web pengelola gudang *multi-tenant* untuk pemilik UMKM. Agen AI di dalamnya memantau stok, menghitung kebutuhan, menyusun pesanan, dan menyiapkan pesan ke supplier. Setiap aksi yang mengubah data berhenti dulu sebagai *draft* sampai disetujui manusia (*human-in-the-loop*).
+
+Karya tim **Mukbang Kwetiau** untuk Tech League 2026 GDGoC IPB, cabang Software Development, dengan tema "Agentic Era: Human-AI Collaboration in the Digital Economy".
+
+## Daftar isi
+
+1. [Fitur utama](#fitur-utama)
+2. [Tech stack](#tech-stack)
+3. [Prasyarat sistem](#prasyarat-sistem)
+4. [Environment variables](#environment-variables)
+5. [Cara menjalankan](#cara-menjalankan)
+6. [Contoh penggunaan](#contoh-penggunaan)
+7. [Akun demo](#akun-demo)
+8. [Arsitektur dan pengujian](#arsitektur-dan-pengujian)
+9. [Tim dan deklarasi](#tim-dan-deklarasi)
+10. [Lisensi dan ucapan terima kasih](#lisensi-dan-ucapan-terima-kasih)
 
 ## Fitur utama
 
-- **Multi-tenant**: setiap usaha punya data, pengguna, peran, dan batas paket sendiri; isolasi tenant diterapkan di lapisan model dan query.
-- **Master data**: produk, kategori, satuan, gudang, supplier, dan pengguna dengan peran serta izin per gudang.
-- **Transaksi stok**: stok masuk, keluar, dan penyesuaian (stock opname) dengan riwayat kartu stok dan laporan.
-- **Pesanan pembelian (PO)**: dibuat manual atau dari usulan agen, dipecah per supplier, penerimaan barang sebagian, dan status terlacak.
-- **Supplier & WhatsApp**: draft pesan PO ke supplier lewat gateway WhatsApp perangkat tertaut (dengan cadangan tautan wa.me), balasan supplier tersimpan dan diringkas agen.
-- **Agen proaktif**: rapat pagi menghasilkan usulan restock, peringatan anomali stok keluar, dan stok mati; usulan bisa disetujui, ditolak, atau — di bawah batas otonomi yang diatur pemilik — dijalankan otomatis.
-- **Chat asisten AI**: Gemini function calling untuk bertanya dan menyiapkan draft aksi (transaksi, produk, gudang, PO, pesan supplier) yang wajib dikonfirmasi pengguna sebelum dieksekusi.
-- **Rencana multi-langkah**: agen menyusun rencana, pengguna menyetujui langkahnya, lalu agen menjalankannya satu per satu dengan jejak yang bisa dipantau.
-- **Admin platform**: pengelolaan tenant, paket, artikel/docs, dan impersonate untuk dukungan.
+- **Chat agen dengan *tool calling*.** Perintah ditulis dengan bahasa sehari-hari. Gemini memilih dari 30 *tool*, dan jejak *tool* yang dipakai ditampilkan ke pengguna.
+- **Rencana kerja bertahap.** Tugas besar dipecah menjadi 2–6 langkah. Pemilik bisa mencoret langkah sebelum agen bekerja.
+- **Rapat pagi dan Inbox Persetujuan.** Agen memeriksa semua gudang, lalu mengusulkan *restock* dan menandai transaksi janggal serta stok yang tidak bergerak.
+- **Tingkat otonomi.** Pemilik menentukan apakah usulan *restock* selalu menunggu persetujuan, berjalan otomatis di bawah batas biaya, atau dimatikan.
+- **Agen di WhatsApp.** Pemilik bisa bertanya lewat teks atau *voice note*, mengirim foto nota untuk dijadikan *draft* transaksi, dan meminta laporan PDF.
+- **Pesan ke supplier.** Agen menulis pesan dari pesanan pembelian, pemilik menyetujui, lalu balasan supplier diringkas.
+- **Kantor agen 3D.** Pekerjaan agen terlihat sebagai staf yang bekerja di kantor, lengkap dengan rak gudang yang memerah saat stok habis.
+- **Inventori multi-gudang.** Stok masuk, keluar, dan opname, kartu stok, pesanan pembelian dengan penerimaan sebagian, laporan, serta hak akses per gudang.
 
-## Teknologi
+## Tech stack
 
-- PHP 8.2+ dan CodeIgniter 4
-- MySQL 8.4
-- Gemini API (function calling) untuk agen
-- Gateway WhatsApp terpisah (Node.js, folder `wa-gateway/`)
-- Docker Compose untuk menjalankan semuanya
+| Lapisan | Teknologi |
+|---|---|
+| *Backend* | PHP 8.3, CodeIgniter 4.7.6 |
+| *Database* | MySQL 8.4 |
+| Agen AI | Gemini API dengan *function calling* (`gemini-3.5-flash-lite`), serta Gemini TTS untuk balasan suara |
+| WhatsApp | Node.js 22, Baileys 7.2.3 (folder `wa-gateway/`) |
+| *Frontend* | HTML, CSS, JavaScript tanpa *framework*, Three.js r170 |
+| Laporan | Dompdf 3.1 |
+| Pengujian | PHPUnit 10.5 |
+| Infrastruktur | Docker Compose |
 
-## Menjalankan secara lokal
+## Prasyarat sistem
 
-Prasyarat: Docker dan Docker Compose.
+- Git
+- Docker Desktop, atau Docker Engine dengan Docker Compose v2
+- Port `5000` dan `3307` tidak sedang dipakai
+- API key Gemini dari [Google AI Studio](https://aistudio.google.com/apikey) untuk fitur agen
+- Nomor WhatsApp, hanya bila ingin mencoba agen di WhatsApp
 
-1. Salin template environment lalu isi nilainya:
+PHP, Composer, MySQL, dan Node.js tidak perlu dipasang karena sudah ada di dalam *container*.
+
+## Environment variables
+
+Salin `env` menjadi `.env`, lalu isi nilainya. Jangan pernah *commit* file `.env`.
+
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `CI_ENVIRONMENT` | Ya | `development` di lokal, `production` di server |
+| `MYSQL_PASSWORD` | Ya | Password *database* untuk *container*, harus sama dengan `database.default.password` |
+| `MYSQL_ROOT_PASSWORD` | Ya | Password *root* MySQL |
+| `WA_GATEWAY_TOKEN` | Ya | Token acak panjang yang dipakai bersama oleh aplikasi dan gateway WhatsApp |
+| `database.default.*` | Ya | Koneksi *database*, sudah terisi untuk Docker lokal |
+| `tenant.baseDomain`, `tenant.appHost` | Ya | Domain dasar toko dan *host* halaman login, sudah terisi untuk lokal |
+| `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`, `SUPERADMIN_NAME` | Ya | Akun admin platform pertama |
+| `GEMINI_API_KEY` | Untuk agen | API key tingkat platform. Pemilik toko juga bisa memasang key sendiri di menu Agen AI → Setting |
+| `encryption.key` | Untuk key sendiri | Mengenkripsi API key milik toko. Dibuat dengan `php spark key:generate` |
+| `GEMINI_MODEL`, `GEMINI_TIMEOUT`, `GEMINI_MAX_TOOL_ROUNDS` | Tidak | Bawaan: `gemini-3.5-flash-lite`, 25 detik, 5 putaran |
+| `GEMINI_TTS_MODEL`, `GEMINI_TTS_VOICE` | Tidak | Model dan suara untuk balasan *voice note* |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Tidak | Login dengan Google |
+| `database.tests.password` | Untuk *test* | Sama dengan `MYSQL_PASSWORD` |
+
+## Cara menjalankan
+
+1. Ambil kode dan siapkan `.env`:
 
    ```bash
+   git clone https://github.com/ahmadfaazamubaarok/agenstok.git
+   cd agenstok
    cp env .env
    ```
 
-   Variabel yang perlu diisi di `.env` (nama saja; jangan pernah commit file `.env`):
+2. Tambahkan baris berikut di akhir `.env`, lalu ganti nilainya:
 
-   | Variabel | Keterangan |
-   |---|---|
-   | `CI_ENVIRONMENT` | `development` untuk lokal, `production` di server |
-   | `database.default.hostname` | `db` bila memakai Docker Compose bawaan |
-   | `database.default.database` / `database.default.username` / `database.default.password` | Kredensial database aplikasi |
-   | `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | Password MySQL untuk container; `MYSQL_PASSWORD` harus sama dengan `database.default.password` |
-   | `WA_GATEWAY_TOKEN` | Token acak panjang, dipakai bersama aplikasi dan wa-gateway |
-   | `encryption.key` | Kunci enkripsi API key per bisnis. Jalankan `php spark key:generate` sekali jika kosong dan simpan cadangannya. Owner mengaktifkan Gemini di Agen AI → Otonomi. |
-   | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_NAME` | Akun admin platform awal |
-   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Login Google (opsional) |
-   | `tenant.baseDomain` / `tenant.appHost` | Domain dasar tenant dan host aplikasi |
-   | `database.tests.password` | Sama dengan `MYSQL_PASSWORD`, hanya untuk menjalankan test |
+   ```ini
+   MYSQL_PASSWORD = stoq_dev_password
+   MYSQL_ROOT_PASSWORD = ganti_password_root
+   WA_GATEWAY_TOKEN = ganti_dengan_token_acak_panjang
+   database.tests.password = stoq_dev_password
+   GEMINI_API_KEY = isi_api_key_gemini
+   ```
 
-2. Jalankan semua layanan:
+3. Nyalakan layanan dan pasang dependensi:
 
    ```bash
    docker compose up -d --build
+   docker compose exec app composer install
+   docker compose exec app php spark key:generate
    ```
 
-3. Jalankan migrasi dan seeder admin awal di dalam container aplikasi:
+4. Siapkan *database* dan data contoh:
 
    ```bash
    docker compose exec app php spark migrate
-   docker compose exec app php spark db:seed SuperAdminSeeder
+   docker compose exec app php spark db:seed DemoSeeder
    ```
 
-4. Buka aplikasi di `http://localhost:5000`.
+   `DemoSeeder` membuat akun admin platform dan dua toko fiktif, dan hanya berjalan di luar mode `production`. Untuk server produksi, gunakan `SuperAdminSeeder`.
 
-> TODO tim: isi akun demo untuk juri (email/password demo) di dokumen submission, bukan di README publik ini.
+5. Buka `http://localhost:5000` untuk halaman depan, atau `http://app.localhost:5000/login` untuk masuk dengan [akun demo](#akun-demo).
 
-## Menjalankan test
+Bila di Linux muncul galat izin tulis, jalankan `docker compose exec app chown -R www-data:www-data writable`.
 
-Test suite PHPUnit berjalan di dalam container aplikasi, karena hostname database test (`db`) hanya dikenal di jaringan Docker:
+**Rapat pagi otomatis.** Jadwalkan perintah berikut lewat *cron*, misalnya setiap pukul 06.00 WIB:
+
+```bash
+php spark agen:rapat-pagi
+```
+
+**WhatsApp.** Masuk sebagai pemilik toko, buka Agen AI → Setting, lalu hubungkan nomor dengan memindai kode QR. Untuk mencoba tanpa WhatsApp sungguhan, isi `WA_MOCK = 1` di `.env`.
+
+## Contoh penggunaan
+
+Skenario berikut sama dengan alur utama di video demonstrasi.
+
+1. Masuk sebagai pemilik toko dan buka menu **Agen AI**.
+2. Tulis perintah di panel chat:
+
+   > Buat rencana 3 langkah untuk susu segar di Gudang Utama: hitung restock 2 minggu, buat pesanannya, lalu siapkan pesan ke supplier.
+
+3. **Persetujuan 1, rencana kerja.** Periksa langkahnya, coret yang tidak perlu, lalu klik **Jalankan rencana**.
+
+   ![Kartu rencana kerja yang menunggu persetujuan](docs/screenshots/persetujuan-rencana.webp)
+
+4. **Persetujuan 2, pesanan pembelian.** Agen menghitung kebutuhan dari rata-rata barang keluar. Jumlahnya masih bisa diubah sebelum klik **Buat pesanan**.
+
+   ![Draft pesanan dengan jumlah yang bisa diubah](docs/screenshots/persetujuan-pesanan.webp)
+
+5. **Persetujuan 3, pesan ke supplier.** Periksa isi pesan, lalu klik **Kirim via WhatsApp**.
+
+   ![Draft pesan WhatsApp ke supplier](docs/screenshots/pesan-supplier.webp)
+
+6. Pesanan baru tercatat di menu **Pesanan**. Stok baru bertambah setelah barang diterima di gudang.
+
+   ![Daftar pesanan pembelian](docs/screenshots/pesanan-pembelian.webp)
+
+Perintah lain yang bisa dicoba:
+
+| Perintah | Yang dilakukan agen |
+|---|---|
+| "Barang apa saja yang hampir habis?" | Membaca stok semua gudang yang boleh diakses |
+| "Catat barang masuk 20 kg gula ke gudang pusat" | Menyiapkan *draft* transaksi untuk disetujui |
+| "Tampilkan kartu stok kopi arabika bulan ini" | Membaca riwayat pergerakan barang |
+| Klik **Rapat Agen** | Memeriksa semua gudang dan mengisi Inbox Persetujuan |
+
+Di WhatsApp, *draft* disetujui dengan membalas `YA` diikuti kode empat angka, atau dibatalkan dengan `BATAL` diikuti kodenya.
+
+## Akun demo
+
+Semua data pada akun demo bersifat fiktif.
+
+**Aplikasi live**
+
+| Alamat | Email | Password |
+|---|---|---|
+| [susu.agenstok.my.id/login](https://susu.agenstok.my.id/login) | _diisi tim sebelum pengumpulan_ | _diisi tim sebelum pengumpulan_ |
+
+**Lokal**, setelah menjalankan `DemoSeeder`:
+
+| Peran | Toko | Email | Password |
+|---|---|---|---|
+| Pemilik | Toko Budi Jaya | `owner@budi.test` | `DemoPass123!` |
+| Admin gudang | Toko Budi Jaya | `admin@budi.test` | `DemoPass123!` |
+| Pemilik | CV Sarah Distribusi | `owner@sarah.test` | `DemoPass123!` |
+| Admin platform | Semua toko | Sesuai `SUPERADMIN_EMAIL` | Sesuai `SUPERADMIN_PASSWORD` |
+
+## Arsitektur dan pengujian
+
+```mermaid
+flowchart LR
+    U[Pemilik dan admin gudang] -->|Web| A
+    U -->|WhatsApp| W[wa-gateway<br>Node.js]
+    S[Supplier] <-->|WhatsApp| W
+    W <-->|REST dan webhook bertoken| A
+    subgraph A[Aplikasi CodeIgniter 4]
+        F[Filter tenant dan hak akses] --> G[Agen dan 30 tool]
+        G -->|membuat draft| H{Persetujuan manusia}
+        H -->|disetujui| I[Layanan stok, PO, dan pesan]
+    end
+    G <-->|function calling| M[Gemini API]
+    G -->|hanya membaca| D[(MySQL)]
+    I -->|menulis| D
+    C[Cron rapat pagi] --> G
+```
+
+- Model tidak pernah menulis langsung ke *database*. *Tool* `prepare_*` hanya membuat *draft* sekali pakai yang berlaku lima menit, dan hak akses diperiksa lagi saat *draft* dijalankan.
+- Data setiap toko dipisahkan lewat `tenant_id` yang ditentukan dari *subdomain*.
+
+| Folder | Isi |
+|---|---|
+| `app/Controllers` | Halaman web, API, dan *webhook* |
+| `app/Libraries` | Logika stok, PO, agen, rencana, supplier, dan WhatsApp |
+| `app/Models` | Model dengan pemisahan data per toko |
+| `app/Database` | Migrasi dan data contoh |
+| `public/assets/js/office` | Kantor agen 3D |
+| `wa-gateway` | Layanan WhatsApp |
+| `tests` | *Test* otomatis |
+
+Menjalankan *test*:
 
 ```bash
 docker compose exec app vendor/bin/phpunit
 ```
 
-## Struktur proyek
+*Test* mencakup mesin stok, perhitungan *restock*, persetujuan *draft*, rencana agen, pemisahan data antar-toko, login, dan pesan WhatsApp.
 
-- `app/Controllers` — endpoint web dan API
-- `app/Libraries` — logika bisnis: stok, PO, agen (briefing, proposal, rencana, tool registry), supplier/WhatsApp
-- `app/Models` — model dengan isolasi tenant
-- `app/Views` — tampilan
-- `app/Database/Migrations` dan `app/Database/Seeds` — skema dan data awal
-- `wa-gateway/` — layanan gateway WhatsApp
-- `tests/` — test PHPUnit
+## Tim dan deklarasi
 
-## Tim
+| Anggota | Peran | Kontribusi utama |
+|---|---|---|
+| Farrel Hafizh Setyawan (ketua), Universitas Siber Muhammadiyah | *Backend* dan agen AI | Agen proaktif, Inbox, PO, tingkat otonomi, rencana bertahap, supplier, pengembangan kantor 3D, keamanan |
+| Ahmad Faaza Mubaarok, Universitas Siber Muhammadiyah | *Full-stack* dan integrasi AI | Fondasi inventori, integrasi awal Gemini, versi pertama kantor 3D, artikel, agen WhatsApp dan *voice note*, halaman depan |
+| Arkan Isa Alvaro, SMK Assalafiyyah Sleman | Antarmuka dan keandalan sistem | Komponen antarmuka, pencegahan aksi ganda, API key per toko, foto nota, laporan PDF di WhatsApp |
 
-Tim **Mukbang Kwetiau**:
+**Karya sebelumnya.** Agenstok dikembangkan dari aplikasi inventori buatan tim sendiri, Stokpedia. Sistem *multi-tenant*, data master, transaksi stok, dan laporan berasal dari sana. Seluruh fitur agen AI dibangun selama periode lomba, mulai 10 Desember 2026, dan riwayatnya bisa dilihat pada *commit*.
 
-- Farrel Hafizh Setyawan — ketua tim (Universitas Siber Muhammadiyah)
-- Ahmad Faaza Mubaarok (Universitas Siber Muhammadiyah)
-- Arkan Isa Alvaro (SMK Assalafiyyah Sleman)
+**Penggunaan AI.** Tim memakai Claude (Anthropic) sebagai alat bantu penulisan kode, peninjauan, *debugging*, dan dokumentasi. Keputusan desain dan tanggung jawab atas kode berada pada tim. Rinciannya dicantumkan pada Surat Pernyataan Orisinalitas. Di dalam aplikasi, agen memakai Gemini API dari Google.
 
-> TODO tim: lengkapi pembagian peran dan kontribusi masing-masing anggota.
+## Lisensi dan ucapan terima kasih
 
-## Deklarasi penggunaan AI
+Kode proyek ini dirilis dengan [lisensi MIT](LICENSE). Terima kasih kepada pembuat komponen berikut:
 
-Proyek ini dikembangkan dengan bantuan alat AI (termasuk untuk penulisan dan peninjauan kode serta dokumentasi) di bawah arahan dan peninjauan anggota tim. Seluruh keputusan desain, pengujian, dan tanggung jawab atas kode yang diserahkan berada pada tim. Rincian alat yang digunakan dicantumkan pada surat orisinalitas submission.
+| Komponen | Lisensi |
+|---|---|
+| [CodeIgniter 4](https://github.com/codeigniter4/CodeIgniter4) | MIT |
+| [Three.js](https://github.com/mrdoob/three.js) | MIT |
+| [Baileys](https://github.com/WhiskeySockets/Baileys), [pino](https://github.com/pinojs/pino), [qrcode](https://github.com/soldair/node-qrcode) | MIT |
+| [Dompdf](https://github.com/dompdf/dompdf) | LGPL-2.1 |
+| [PHPUnit](https://github.com/sebastianbergmann/phpunit) | BSD-3-Clause |
+| [Faker](https://github.com/FakerPHP/Faker) | MIT |
+| [Kenney Mini Characters](https://kenney.nl) untuk karakter 3D | CC0 1.0 |
+| [Google Fonts](https://fonts.google.com): Inter, Montserrat, Rubik, Space Grotesk | SIL Open Font License 1.1 |
 
-> TODO tim: sesuaikan daftar alat AI dengan yang benar-benar dipakai sebelum submission.
+Terima kasih juga kepada GDGoC IPB sebagai penyelenggara Tech League 2026.
