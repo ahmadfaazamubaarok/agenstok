@@ -404,8 +404,8 @@
                     <picture>
                         <source type="image/webp" srcset="/assets/img/landing/showcase-laptop.webp">
                         <img src="/assets/img/landing/showcase-laptop.png"
-                             alt="Dashboard owner Agenstok di layar laptop dengan menu inventori, transaksi, laporan, dan gudang."
-                             width="1600" height="849" loading="lazy">
+                             alt="Halaman Agen AI Agenstok di layar laptop dengan kantor agen 3D dan panel chat."
+                             width="1600" height="891" loading="lazy">
                     </picture>
                 </div>
             </div>
