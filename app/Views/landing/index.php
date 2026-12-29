@@ -285,7 +285,7 @@
 
                 <div class="wa-item wa-item--out" data-wa-reveal>
                     <div class="wa-msg-row">
-                        <p>Buatkan rekap transaksi bulan ini dalam PDF dan Excel</p>
+                        <p>Buatkan rekap transaksi bulan ini dalam PDF</p>
                         <span class="wa-meta">08.16 <?= $waTicks ?></span>
                     </div>
                 </div>
@@ -295,10 +295,6 @@
                         <div class="wa-file wa-file--pdf">
                             <span class="wa-file-badge">PDF</span>
                             <span>rekap-transaksi-des.pdf</span>
-                        </div>
-                        <div class="wa-file wa-file--xls">
-                            <span class="wa-file-badge">XLSX</span>
-                            <span>data-transaksi-des.xlsx</span>
                         </div>
                     </div>
                     <span class="wa-meta wa-meta--solo">08.16</span>
