@@ -5139,12 +5139,11 @@ input:focus-visible {
 
 /* Menu Persetujuan / Aktivitas / Setting: satu kontrol tersegmentasi */
 .stoq-agent-tabs { display: flex; flex-wrap: nowrap; gap: 4px; padding: 5px; border: 1px solid var(--color-hairline-cloud); border-radius: 999px; background: var(--color-surface-light); }
-.stoq-agent-tabs .btn { flex: 1 1 auto; gap: 7px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14px; font-weight: 600; text-transform: none; white-space: nowrap; }
-.stoq-agent-tabs .btn svg { flex: none; }
+.stoq-agent-tabs .btn { flex: 1 1 auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14px; font-weight: 600; text-transform: none; white-space: nowrap; }
 #stoqAgentTabs .btn-outline { background: transparent; color: var(--color-ink-muted); }
 #stoqAgentTabs .btn-outline:hover { background: rgba(106, 95, 193, 0.1); color: var(--color-ink-deep); }
 @media (max-width: 420px) {
-    .stoq-agent-tabs .btn { padding: 0 8px; font-size: 13px; gap: 5px; }
+    .stoq-agent-tabs .btn { padding: 0 8px; font-size: 13px; }
 }
 
 /* Tombol ikon kompak di header chat AI */
