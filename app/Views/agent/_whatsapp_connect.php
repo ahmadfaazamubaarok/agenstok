@@ -30,14 +30,12 @@
         <button type="button" class="btn btn-primary" data-wa-connect-btn hidden>Hubungkan WhatsApp</button>
         <button type="button" class="btn btn-outline" data-wa-logout-btn hidden>Putuskan</button>
     </div>
-    <p class="form-hint" style="margin-top:var(--space-sm);">
+    <p class="form-hint">
         Memakai perangkat tertaut (seperti WhatsApp Web), disarankan nomor khusus toko.
     </p>
 
-    <hr style="border:0;border-top:1px solid var(--color-border, rgba(21,15,35,0.08));margin:var(--space-md) 0;">
-
     <div class="stoq-wa-user-link">
-        <h3 style="margin:0 0 6px;font-size:14px;font-weight:700;">Chat Agen dari Nomor Pribadi Anda</h3>
+        <h3>Chat Agen dari Nomor Pribadi Anda</h3>
         <?php if (! empty($waLink)): ?>
             <p class="stoq-agent-settings-desc" style="margin-bottom:var(--space-sm);">
                 Terhubung ke <strong><?= esc(\App\Libraries\SupplierService::formatPhone((string) $waLink['phone'])) ?></strong>.

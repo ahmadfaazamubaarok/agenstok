@@ -186,12 +186,13 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
         $hasPlat = ! empty($hasPlatformKey);
         ?>
         <section class="card" id="gemini">
-            <h2 class="stoq-agent-settings-title"><?= lang('Gemini.title') ?> · <?= $geminiStatusLabel ?></h2>
-            <p class="stoq-agent-settings-desc">
-                <?= lang('Gemini.description') ?>
-            </p>
-            <div class="stoq-agent-options" style="margin-bottom:var(--space-md);">
-                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option" style="justify-content:space-between;align-items:center;gap:12px;">
+            <div class="stoq-agent-settings-head">
+                <h2 class="stoq-agent-settings-title"><?= lang('Gemini.title') ?></h2>
+                <span class="badge <?= $geminiSource === 'none' ? 'badge-inactive' : 'badge-active' ?>"><?= $geminiStatusLabel ?></span>
+            </div>
+            <p class="stoq-agent-settings-desc"><?= lang('Gemini.description') ?></p>
+            <div class="stoq-agent-options">
+                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option is-choice<?= $geminiSource === 'platform' ? ' is-active' : '' ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="use_platform">
                     <span>
@@ -206,7 +207,7 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
                         <span class="badge badge-inactive">Belum tersedia</span>
                     <?php endif; ?>
                 </form>
-                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option" style="justify-content:space-between;align-items:center;gap:12px;">
+                <form method="post" action="/agent/settings/gemini" class="stoq-agent-option is-choice<?= $geminiSource === 'own' ? ' is-active' : '' ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="use_own">
                     <span>
@@ -222,23 +223,25 @@ foreach (glob(FCPATH . 'assets/js/office/*.js') ?: [] as $file) {
                     <?php endif; ?>
                 </form>
             </div>
-            <div class="gemini-links">
-                <a class="btn btn-outline" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><?= lang('Gemini.create') ?></a>
-                <a class="btn btn-outline" href="/docs" target="_blank" rel="noopener"><?= lang('Gemini.docs') ?></a>
-            </div>
-            <form method="post" action="/agent/settings/gemini" class="form-group stoq-agent-settings">
+            <form method="post" action="/agent/settings/gemini" class="stoq-agent-keyform">
                 <?= csrf_field() ?>
-                <label for="gemini_key" class="form-label"><?= lang('Gemini.title') ?></label>
-                <input type="password" class="form-input" id="gemini_key" name="gemini_key" autocomplete="new-password" maxlength="256" required>
-                <button type="submit" class="btn btn-primary"><?= lang($hasGeminiKey ? 'Gemini.replace' : 'Gemini.save') ?></button>
+                <label for="gemini_key" class="form-label"><?= lang('Gemini.keyLabel') ?></label>
+                <div class="stoq-agent-keyrow">
+                    <input type="password" class="form-input" id="gemini_key" name="gemini_key" autocomplete="new-password" maxlength="256" required>
+                    <button type="submit" class="btn btn-primary"><?= lang($hasGeminiKey ? 'Gemini.replace' : 'Gemini.save') ?></button>
+                </div>
             </form>
+            <div class="stoq-agent-keylinks">
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><?= lang('Gemini.create') ?></a>
+                <a href="/docs" target="_blank" rel="noopener"><?= lang('Gemini.docs') ?></a>
             <?php if ($hasGeminiKey): ?>
                 <form method="post" action="/agent/settings/gemini">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="remove">
-                    <button type="submit" class="btn btn-outline"><?= lang('Gemini.remove') ?></button>
+                    <button type="submit" class="stoq-agent-keyremove"><?= lang('Gemini.remove') ?></button>
                 </form>
             <?php endif; ?>
+            </div>
         </section>
     <?php endif; ?>
     <?= view('agent/_whatsapp_connect') ?>

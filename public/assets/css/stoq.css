@@ -4987,10 +4987,7 @@ input:focus-visible {
         width: fit-content;
         margin: 0 auto;
         z-index: 28;
-        display: inline-flex;
-        gap: 6px;
-        padding: 6px;
-        border-radius: 16px;
+        padding: 5px;
         background: rgba(255, 255, 255, 0.88);
         backdrop-filter: blur(12px);
         border: 1px solid rgba(21, 15, 35, 0.08);
@@ -5006,8 +5003,7 @@ input:focus-visible {
 .stoq-agent-sheet-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 10, 28, 0.36);
-    backdrop-filter: blur(2px);
+    background: rgba(15, 10, 28, 0.44);
     z-index: 26;
 }
 .stoq-agent-sheet {
@@ -5018,43 +5014,55 @@ input:focus-visible {
     max-height: calc(100vh - 134px);
     display: flex;
     flex-direction: column;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(16px);
+    background: var(--color-surface-subtle);
     border: 1px solid rgba(21, 15, 35, 0.1);
     border-bottom: 0;
+    overflow: hidden;
     border-radius: 22px 22px 0 0;
     box-shadow: 0 -16px 40px rgba(21, 15, 35, 0.2);
     z-index: 27;
     transform: translateY(105%);
-    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-    pointer-events: none;
+    visibility: hidden;
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 260ms;
 }
 .stoq-agent-sheet.is-open {
     transform: translateY(0);
-    pointer-events: auto;
+    visibility: visible;
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Di layar kecil panel duduk tepat di atas menu bawah aplikasi (tinggi 64px) */
+@media (max-width: 1024px) {
+    .stoq-agent-sheet { bottom: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .stoq-agent-sheet, .stoq-agent-sheet.is-open { transition: none; }
 }
 @media (min-width: 1081px) {
     .stoq-agent-sheet {
         left: 276px;
         right: 404px;
-        bottom: 72px;
-        max-height: calc(100vh - 156px);
+        bottom: 82px;
+        max-width: 760px;
+        margin: 0 auto;
+        max-height: calc(100vh - 170px);
         border-bottom: 1px solid rgba(21, 15, 35, 0.1);
         border-radius: 22px;
         transform: translateY(calc(100% + 90px));
     }
+    .stoq-agent-sheet.is-open { transform: none; }
+    .stoq-agent-sheet-handle { display: none; }
     :root[data-theme="dark"] .stoq-agent-sheet {
         border-bottom-color: rgba(255, 255, 255, 0.12);
     }
 }
 :root[data-theme="dark"] .stoq-agent-sheet {
-    background: rgba(21, 15, 35, 0.95);
     border-color: rgba(255, 255, 255, 0.12);
 }
 .stoq-agent-sheet-head {
     flex-shrink: 0;
-    padding: 10px 18px 8px;
-    border-bottom: 1px solid var(--color-border, rgba(21, 15, 35, 0.08));
+    padding: 12px 14px 12px 20px;
+    background: var(--color-surface-light);
+    border-bottom: 1px solid var(--color-hairline-cloud);
 }
 .stoq-agent-sheet-handle {
     width: 40px;
@@ -5078,7 +5086,65 @@ input:focus-visible {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-lg);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-hairline-cool) transparent;
+    padding: 14px;
+}
+.stoq-agent-sheet .btn { text-transform: none; }
+.stoq-agent-sheet .stoq-modal-close { border-radius: 999px; }
+.stoq-agent-sheet .card { padding: 18px; border-color: var(--color-hairline-cloud); border-radius: 16px; box-shadow: none; }
+.stoq-agent-sheet .card > .form-group:last-child { margin-bottom: 0; }
+.stoq-agent-sheet .stoq-agent-card { border-radius: 16px; }
+.stoq-agent-sheet .stoq-agent-impact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stoq-agent-sheet .stoq-agent-metric { background: var(--color-surface-light); border: 1px solid var(--color-hairline-cloud); }
+.stoq-agent-sheet-body .stoq-agent-section:first-child { margin-top: 0; }
+
+/* Panel Setting: jarak antar kartu seragam, baris saklar memakai garis pemisah */
+.stoq-agent-tab-panel[data-agent-panel="settings"]:not([hidden]),
+.stoq-agent-sheet .stoq-agent-settings { display: flex; flex-direction: column; gap: var(--space-md); }
+.stoq-agent-tab-panel[data-agent-panel="settings"] > .card { margin-bottom: 0; }
+.stoq-agent-sheet .stoq-agent-settings-title { font-size: 16px; }
+.stoq-agent-sheet .stoq-agent-settings-desc { font-size: 13px; }
+.stoq-agent-settings-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--space-sm); margin-bottom: 4px; }
+.stoq-agent-settings-head .stoq-agent-settings-title { margin: 0; }
+.stoq-agent-sheet .badge { border-radius: 999px; padding: 2px 10px; flex: none; }
+.stoq-agent-option.is-choice { align-items: center; justify-content: space-between; cursor: default; }
+.stoq-agent-sheet .stoq-agent-option { padding: 12px 14px; }
+.stoq-agent-option.is-active,
+.stoq-agent-option:has(input:checked) { border-color: var(--color-accent-violet); background: rgba(106, 95, 193, 0.07); }
+.stoq-agent-option input[type="radio"] { width: 16px; height: 16px; accent-color: var(--color-accent-violet); }
+.stoq-agent-keyform { margin-top: var(--space-lg); }
+.stoq-agent-keyrow { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.stoq-agent-keyrow .form-input { flex: 1 1 220px; width: auto; min-width: 0; }
+.stoq-agent-keylinks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-lg); margin-top: var(--space-md); font-size: 13px; }
+.stoq-agent-keylinks form { margin: 0 0 0 auto; }
+.stoq-agent-keylinks a { color: var(--color-ink-muted); }
+.stoq-agent-keylinks a:hover { color: var(--color-ink-deep); }
+.stoq-agent-keyremove { padding: 4px 0; border: 0; background: none; font: inherit; color: var(--color-danger-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.stoq-agent-sheet .stoq-agent-switch { flex-direction: row-reverse; justify-content: space-between; align-items: center; margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--color-hairline-cloud); border-radius: 0; }
+.stoq-agent-sheet .stoq-agent-settings-title + .stoq-agent-switch { margin-top: var(--space-md); }
+.stoq-agent-sheet .stoq-agent-switch:last-child { padding-bottom: 0; }
+.stoq-agent-sheet .stoq-agent-switch input {
+    appearance: none;
+    width: 38px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    background: radial-gradient(circle at 11px 50%, #ffffff 8px, transparent 8.5px) #8f889f;
+    cursor: pointer;
+}
+.stoq-agent-sheet .stoq-agent-switch input:checked { background: radial-gradient(circle at 27px 50%, #ffffff 8px, transparent 8.5px) var(--color-accent-violet); }
+.stoq-agent-sheet .stoq-agent-switch input:focus-visible { outline: 3px solid var(--color-ring-focus); outline-offset: 2px; }
+
+/* Menu Persetujuan / Aktivitas / Setting: satu kontrol tersegmentasi */
+.stoq-agent-tabs { display: flex; flex-wrap: nowrap; gap: 4px; padding: 5px; border: 1px solid var(--color-hairline-cloud); border-radius: 999px; background: var(--color-surface-light); }
+.stoq-agent-tabs .btn { flex: 1 1 auto; gap: 7px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14px; font-weight: 600; text-transform: none; white-space: nowrap; }
+.stoq-agent-tabs .btn svg { flex: none; }
+#stoqAgentTabs .btn-outline { background: transparent; color: var(--color-ink-muted); }
+#stoqAgentTabs .btn-outline:hover { background: rgba(106, 95, 193, 0.1); color: var(--color-ink-deep); }
+@media (max-width: 420px) {
+    .stoq-agent-tabs .btn { padding: 0 8px; font-size: 13px; gap: 5px; }
 }
 
 /* Tombol ikon kompak di header chat AI */
@@ -5117,7 +5183,7 @@ tr.stoq-clickable-row:hover td {
 .gemini-help p { margin: 0 0 var(--space-sm); }
 .gemini-links { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
 .gemini-help .btn, .gemini-links .btn { min-height: 44px; text-align: center; text-transform: none; white-space: normal; }
-#gemini { scroll-margin-top: 80px; margin-bottom: var(--space-md); }
+#gemini { scroll-margin-top: 80px; }
 .stoq-ai-sidepanel.needs-key { overflow-y: auto; }
 @media (max-width: 1080px) {
     .stoq-agent-3d-workspace:not(.is-fullscreen) .needs-key { order: -1; height: auto; }
@@ -5569,6 +5635,9 @@ html.stoq-office-fs-lock .stoq-theme-toggle-btn {
 .stoq-wa-pill.is-qr, .stoq-wa-pill.is-connecting, .stoq-wa-pill.is-reconnecting { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .stoq-wa-pill.is-unavailable { background: var(--color-danger-bg); color: var(--color-danger-text); }
 .stoq-wa-connect-body { margin: var(--space-md) 0; }
+.stoq-wa-connect .form-hint { margin: var(--space-sm) 0 0; }
+.stoq-wa-user-link { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--color-hairline-cloud); }
+.stoq-wa-user-link h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .stoq-wa-qr { display: flex; gap: var(--space-lg); align-items: center; flex-wrap: wrap; }
 .stoq-wa-qr[hidden] { display: none; }
 .stoq-wa-qr img { width: 240px; height: 240px; border-radius: 12px; border: 1px solid var(--color-hairline-cool); background: #fff; padding: 6px; image-rendering: pixelated; }
