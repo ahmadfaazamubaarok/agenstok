@@ -856,6 +856,14 @@ select.form-input {
   margin: 0;
 }
 
+/* Desktop: tombol mode gelap melayang di pojok kanan atas, jangan sampai menutupi tombol halaman. */
+@media (min-width: 1025px) {
+  .app-content .page-header,
+  .app-content .stoq-inv-head {
+    padding-right: 40px;
+  }
+}
+
 .btn-danger {
   background-color: var(--color-danger-bg);
   color: var(--color-danger-text);
