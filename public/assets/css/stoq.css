@@ -4973,6 +4973,21 @@ input:focus-visible {
         background: rgba(21, 15, 35, 0.88);
         border-color: rgba(255, 255, 255, 0.12);
     }
+    /* Tombol mode gelap melayang di pojok ini: sediakan tempat di kepala panel dan samakan bentuknya. */
+    .stoq-agent-3d-workspace:not(.is-fullscreen) .stoq-ai-workspace-head {
+        flex-wrap: nowrap;
+        padding-right: 40px;
+    }
+    body:has(.stoq-agent-3d-workspace:not(.is-fullscreen)) .stoq-mobile-bar {
+        top: 27px;
+        right: 26px;
+    }
+    body:has(.stoq-agent-3d-workspace:not(.is-fullscreen)) .stoq-theme-toggle-btn {
+        width: 32px;
+        height: 44px;
+        border-radius: 10px;
+        box-shadow: none;
+    }
     body:has(.stoq-agent-3d-workspace:not(.is-fullscreen)) #stoqAgentTabs,
     body:has(.stoq-agent-3d-workspace:not(.is-fullscreen)) .stoq-agent-tab-panel {
         position: relative;
