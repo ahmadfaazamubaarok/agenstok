@@ -10,7 +10,7 @@ import { angleLerp } from './util.js';
 const MODEL_BASE = '/assets/models/people/character-';
 const MODELS = { manager: 'male-d', restock: 'female-c', audit: 'female-d', logistics: 'worker' };
 const TARGET_HEIGHT = 1.4;
-const WALK_SPEED = 1.9;
+const WALK_SPEED = 2.7;
 // Pose "sit" Kenney adalah duduk di lantai. Hasil pengukuran: bagian bawah pantat ada di y ≈ −0,17 dan punggung
 // di z ≈ −0,32 dari pangkal model. Dudukan kursi di y 0,53 dan sandaran mulai di z −0,20, jadi model dinaikkan
 // dan dimajukan agar tidak menembus kursi.
@@ -270,7 +270,7 @@ export async function buildStaff(ctx, homes) {
             const wantSit = atDesk || atSpot;
             s.seated = wantSit;
             if (!s.emoteAction || moving) setBase(s, moving ? 'Walking' : (wantSit ? 'Sitting' : 'Idle'));
-            if (s.mixer && s.actions.Walking) s.actions.Walking.timeScale = 1.15;
+            if (s.mixer && s.actions.Walking) s.actions.Walking.timeScale = 1.6;
 
             // Duduk: sesuaikan posisi pose duduk ke dudukan kursi.
             s.sitBlend += ((wantSit ? 1 : 0) - s.sitBlend) * Math.min(1, dt * 5);
